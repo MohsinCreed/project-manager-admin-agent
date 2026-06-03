@@ -1,0 +1,145 @@
+// Prisma is the single owner of this schema and all migrations.
+// Prisma 7: the `prisma-client` generator (Rust-free) requires an `output`
+// path; the datasource `url` lives in prisma.config.ts, not here.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ---------- Enums (only where options were specified) ----------
+enum AgentType {
+  helpdesk
+  admin
+}
+
+enum CapabilityStatus {
+  live
+  beta
+  roadmap
+}
+
+enum ItemType {
+  feedback
+  custom_req
+  interest
+  misc
+}
+
+enum Classification {
+  standard
+  config
+  custom
+  roadmap
+  out_of_scope
+}
+
+enum ArtifactType {
+  prd
+  spec
+  mmd
+}
+
+// ---------- Models ----------
+model Capability {
+  id          String           @id @default(cuid())
+  name        String
+  agent       AgentType
+  description String
+  status      CapabilityStatus
+  items       Item[] // Items linked via linkedCapability
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+}
+
+model Customer {
+  id             String       @id @default(cuid())
+  name           String
+  tier           String
+  pilotStage     String
+  owner          String
+  contractStatus String
+  notes          String?
+  meetings       Meeting[]
+  items          Item[]
+  todos          Todo[]
+  bottlenecks    Bottleneck[]
+  artifacts      Artifact[]
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+}
+
+model Meeting {
+  id             String   @id @default(cuid())
+  customerId     String
+  customer       Customer @relation(fields: [customerId], references: [id])
+  occurredAt     DateTime
+  transcriptPath String?
+  attendees      String[]
+  summary        String?
+  items          Item[]
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+}
+
+model Item {
+  id                 String         @id @default(cuid())
+  meetingId          String?
+  meeting            Meeting?       @relation(fields: [meetingId], references: [id])
+  customerId         String
+  customer           Customer       @relation(fields: [customerId], references: [id])
+  type               ItemType
+  rawText            String
+  interpretedText    String?
+  linkedCapabilityId String?
+  linkedCapability   Capability?    @relation(fields: [linkedCapabilityId], references: [id])
+  classification     Classification
+  status             String
+  priority           String
+  jiraKey            String?
+  meta               Json?
+  todos              Todo[]
+  createdAt          DateTime       @default(now())
+  updatedAt          DateTime       @updatedAt
+}
+
+model Todo {
+  id          String    @id @default(cuid())
+  customerId  String?
+  customer    Customer? @relation(fields: [customerId], references: [id])
+  itemId      String?
+  item        Item?     @relation(fields: [itemId], references: [id])
+  description String
+  status      String
+  due         DateTime?
+  owner       String
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+}
+
+model Bottleneck {
+  id          String    @id @default(cuid())
+  customerId  String?
+  customer    Customer? @relation(fields: [customerId], references: [id])
+  description String
+  severity    String
+  status      String
+  meta        Json?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+}
+
+model Artifact {
+  id         String       @id @default(cuid())
+  customerId String
+  customer   Customer     @relation(fields: [customerId], references: [id])
+  type       ArtifactType
+  path       String
+  version    String
+  createdAt  DateTime     @default(now())
+  updatedAt  DateTime     @updatedAt
+}

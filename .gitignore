@@ -1,0 +1,25 @@
+# Dependencies
+node_modules/
+
+# Env / secrets
+.env
+.env.*
+!.env.example
+
+# Prisma generated client
+/generated/
+
+# Docker
+# Named volumes live in Docker's own storage, not the repo. Ignore any
+# local bind-mount data dirs in case they are ever added:
+/pgdata/
+/nocodb_data/
+
+# Logs
+*.log
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

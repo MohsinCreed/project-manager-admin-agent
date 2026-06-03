@@ -1,0 +1,23 @@
+{
+  "name": "project-manager-admin",
+  "version": "1.0.0",
+  "description": "Local infrastructure and data model for the Project Manager - Admin tool (Postgres + NocoDB + Prisma).",
+  "private": true,
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "devEngines": {
+    "packageManager": {
+      "name": "pnpm",
+      "version": "^11.5.1",
+      "onFail": "download"
+    }
+  },
+  "type": "module",
+  "devDependencies": {
+    "prisma": "^7.8.0"
+  },
+  "dependencies": {
+    "@prisma/client": "^7.8.0"
+  }
+}
