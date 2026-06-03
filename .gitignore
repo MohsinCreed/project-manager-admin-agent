@@ -18,6 +18,9 @@ node_modules/
 # Logs
 *.log
 
+# Test/automation artifacts
+.playwright-mcp/
+
 # OS / editor
 .DS_Store
 Thumbs.db

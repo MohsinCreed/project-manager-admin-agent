@@ -1,7 +1,5 @@
 # Local stack for "Project Manager - Admin".
-#   postgres  -> holds the application data (owned by Prisma migrations)
-#   nocodb    -> no-code UI/grid layer; connect it to postgres as a data source
-# Both share the `appnet` network so nocodb can reach postgres by hostname.
+#   postgres -> holds the application data (owned by Prisma migrations)
 services:
   postgres:
     image: postgres:16
@@ -15,29 +13,11 @@ services:
       - "5432:5432"          # published so host-side Prisma can connect
     volumes:
       - postgres_data:/var/lib/postgresql/data
-    networks: [appnet]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s
       timeout: 5s
       retries: 10
 
-  nocodb:
-    image: nocodb/nocodb:latest
-    container_name: pma_nocodb
-    restart: unless-stopped
-    depends_on:
-      postgres:
-        condition: service_healthy
-    ports:
-      - "8080:8080"          # UI at http://localhost:8080
-    volumes:
-      - nocodb_data:/usr/app/data   # NocoDB metadata in its own named volume
-    networks: [appnet]
-
 volumes:
   postgres_data:
-  nocodb_data:
-
-networks:
-  appnet:

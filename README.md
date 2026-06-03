@@ -1,29 +1,31 @@
 # Project Manager - Admin
 
-Local foundation for the Project Manager / Admin tool. This repo currently contains
-**infrastructure and the data model only** — no application UI or scripts yet.
+Local tooling for the Project Manager / Admin tool: a Dockerized Postgres database
+owned by Prisma, plus a local web admin (Fastify API + React) for CRUD over the data.
+
+> **Quick start for the web admin:** `docker compose up -d postgres` → `pnpm install`
+> → `pnpm dev`, then open http://localhost:5173. Full details in
+> [Web admin (Phase 2a)](#web-admin-phase-2a).
 
 ## Architecture
 
 | Component   | Runs in | Role |
 |-------------|---------|------|
 | PostgreSQL  | Docker  | Holds the application data. Schema is owned by Prisma. |
-| NocoDB      | Docker  | No-code UI / grid layer over the Postgres data. |
 | Prisma      | Host (pnpm) | Single owner of the schema and migrations. |
+| Fastify API | Host (pnpm) | REST CRUD over all models via the Prisma client. Port 3001. |
+| React + Vite | Host (pnpm) | Web admin UI. Port 5173, proxies `/api` to the API. |
 
 ```
-host machine                      docker network "appnet"
-┌─────────────┐                  ┌──────────────────────────────┐
-│  Prisma CLI │ ── localhost ──▶ │  postgres:16  (vol: postgres_data) │
-│  (pnpm)     │     :5432        │        ▲                       │
-└─────────────┘                  │        │ host "postgres":5432  │
-                                 │  nocodb (vol: nocodb_data)     │ ──▶ http://localhost:8080
-                                 └──────────────────────────────┘
+host machine                         docker
+┌────────────────────────┐         ┌───────────────────────────────┐
+│ Prisma CLI / API / Vite │ ──────▶ │ postgres:16 (vol: postgres_data) │
+│ (pnpm)                  │  :5432  │                                 │
+└────────────────────────┘         └───────────────────────────────┘
 ```
 
-Prisma runs on the **host** and connects to Postgres via the published port
-(`localhost:5432`). NocoDB runs **inside Docker** and reaches Postgres by the
-service hostname `postgres` on the shared `appnet` network.
+Prisma, the Fastify API, and the Vite dev server all run on the **host** and
+connect to Postgres via the published port `127.0.0.1:5432`.
 
 ## Prerequisites
 
@@ -41,19 +43,19 @@ copy .env.example .env        # then edit POSTGRES_PASSWORD / DATABASE_URL
 # 2. Install dependencies
 pnpm install
 
-# 3. Start Postgres only, then create the database schema
+# 3. Start Postgres, then create the database schema
 docker compose up -d postgres
 pnpm exec prisma migrate dev   # applies migrations + generates the client
 
-# 4. Start the UI layer
-docker compose up -d nocodb
+# 4. Start the web admin (API + Vite)
+pnpm dev                       # then open http://localhost:5173
 ```
 
 ## Everyday commands
 
 | Task | Command |
 |------|---------|
-| Start the whole stack | `docker compose up -d` |
+| Start Postgres | `docker compose up -d` |
 | Stop the stack (keep data) | `docker compose down` |
 | Stop and **wipe** all data/volumes | `docker compose down -v` |
 | Tail logs | `docker compose logs -f` |
@@ -74,22 +76,8 @@ via `dotenv`). The `prisma-client` generator emits the client to `generated/pris
 | Browse data in a local GUI | `pnpm exec prisma studio` |
 
 > **Schema ownership:** make all schema changes in `prisma/schema.prisma` and
-> migrate. Do **not** alter table structure from the NocoDB UI — Prisma must
-> stay the source of truth.
-
-## Where NocoDB lives
-
-- **UI:** http://localhost:8080 (create an admin account on first visit).
-- NocoDB stores its own metadata in the `nocodb_data` volume (separate from your
-  application data).
-- To view the application data, add Postgres as a **data source** inside NocoDB:
-  - Host: `postgres`  (the Docker service name — not `localhost`)
-  - Port: `5432`
-  - Database: `pma`  (or your `POSTGRES_DB`)
-  - User / Password: your `POSTGRES_USER` / `POSTGRES_PASSWORD` from `.env`
-
-  After connecting, the seven Prisma tables (Capability, Customer, Meeting, Item,
-  Todo, Bottleneck, Artifact) will appear as grids.
+> migrate. Do **not** alter table structure from the admin UI (or any tool
+> outside Prisma) — Prisma must stay the source of truth.
 
 ## Data model
 
@@ -109,10 +97,55 @@ Relationships: a Customer has many Meetings, Items, Todos, Bottlenecks, Artifact
 a Meeting has many Items; a Capability has many Items (via `linkedCapability`);
 an Item has many Todos.
 
+## Web admin (Phase 2a)
+
+A local web admin for CRUD and navigation over the database. **No auth, no LLM
+features, no schema changes** — it consumes the existing generated Prisma 7 client
+(`generated/prisma`) via the `@prisma/adapter-pg` driver adapter, reading the same
+`DATABASE_URL` from `.env`.
+
+- **Backend** — Fastify (ESM + TypeScript, run with `tsx`) at `http://127.0.0.1:3001`.
+  REST CRUD for all seven models under `/api/<resource>` (`capabilities`, `customers`,
+  `meetings`, `items`, `todos`, `bottlenecks`, `artifacts`), plus `/api/health`.
+  Customer-scoped lists accept `?customerId=`; items also accept `?type=&classification=`.
+- **Frontend** — React + Vite + TypeScript at `http://localhost:5173`. Vite proxies
+  `/api` to the backend, so there's no CORS and a single origin in the browser.
+
+### Run it
+
+```powershell
+docker compose up -d postgres   # database must be running
+pnpm install                    # first time only
+pnpm dev                        # starts BOTH the API (3001) and Vite (5173)
+```
+
+Then open **http://localhost:5173**. (Run the API or web alone with `pnpm dev:api`
+/ `pnpm dev:web`.)
+
+> Uses `127.0.0.1` (not `localhost`) for the API host and the Vite proxy target,
+> because `localhost` resolves to IPv6 here and the services bind IPv4.
+
+### UI structure
+
+- **Capabilities** — global catalog, full CRUD.
+- **Customers** — list; click a customer to open its detail view with tabs:
+  - **Overview** — customer fields (editable) + counts of related records.
+  - **Meetings**, **Requirements** (Items, filterable by type & classification,
+    showing the linked Capability and Jira key), **To-dos**, **Bottlenecks**,
+    **Artifacts** — full CRUD, each scoped to the selected customer.
+
+### Code layout
+
+```
+server/   db.ts (Prisma + pg adapter)  crud.ts (generic CRUD factory)
+          resources.ts (per-model config)  index.ts (Fastify app)
+web/      index.html  src/ (main.tsx, api.ts, enums.ts, components/, pages/, pages/tabs/)
+vite.config.ts   tsconfig.json
+```
+
 ## Volumes
 
 - `postgres_data` — application data (PostgreSQL).
-- `nocodb_data` — NocoDB metadata.
 
-Both are Docker-managed named volumes. `docker compose down -v` removes them
+This is a Docker-managed named volume. `docker compose down -v` removes it
 (destroys all data).
