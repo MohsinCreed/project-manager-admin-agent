@@ -13,7 +13,10 @@
     "resolveJsonModule": true,
     "allowImportingTsExtensions": true,
     "verbatimModuleSyntax": false,
-    "forceConsistentCasingInFileNames": true
+    "forceConsistentCasingInFileNames": true,
+    "paths": {
+      "@/*": ["./web/src/*"]
+    }
   },
   "include": ["server", "web/src", "vite.config.ts", "generated"]
 }

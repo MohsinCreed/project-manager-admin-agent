@@ -1,13 +1,43 @@
-import { useState } from "react";
-import type { FieldSpec } from "../types.ts";
+// Spec-driven modal form: shadcn Dialog + react-hook-form + Zod validation.
+// Renders inputs/selects/combobox/textarea from FieldSpec[]. Form values are
+// strings (the API coerces them back to Date/array/JSON server-side). Supports
+// inline validation, Cmd/Ctrl+Enter submit, and clear saving states.
+import { useEffect, useMemo } from "react";
+import { Controller, useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Textarea } from "@/components/ui/textarea";
+import { buildZodSchema, type FieldSpec } from "../types.ts";
 import { toDateInput, toDateTimeInput } from "../format.ts";
+import { Combobox } from "./Combobox.tsx";
+
+const NONE = "__none__";
 
 interface Props {
   title: string;
   fields: FieldSpec[];
   initial?: Record<string, any> | null;
-  onCancel: () => void;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
   onSubmit: (values: Record<string, string>) => Promise<void> | void;
+  submitting?: boolean;
 }
 
 function prefill(field: FieldSpec, initial?: Record<string, any> | null): string {
@@ -27,83 +57,164 @@ function prefill(field: FieldSpec, initial?: Record<string, any> | null): string
   }
 }
 
-export function ResourceForm({ title, fields, initial, onCancel, onSubmit }: Props) {
-  const [values, setValues] = useState<Record<string, string>>(() => {
-    const init: Record<string, string> = {};
-    for (const f of fields) init[f.name] = prefill(f, initial);
-    return init;
+export function ResourceForm({
+  title,
+  fields,
+  initial,
+  open,
+  onOpenChange,
+  onSubmit,
+  submitting,
+}: Props) {
+  const schema = useMemo(() => buildZodSchema(fields), [fields]);
+  const defaults = useMemo(() => {
+    const d: Record<string, string> = {};
+    for (const f of fields) d[f.name] = prefill(f, initial);
+    return d;
+  }, [fields, initial]);
+
+  const {
+    register,
+    handleSubmit,
+    control,
+    reset,
+    formState: { errors, isSubmitting },
+  } = useForm<Record<string, string>>({
+    resolver: zodResolver(schema as any),
+    defaultValues: defaults,
   });
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
 
-  const set = (name: string, value: string) => setValues((v) => ({ ...v, [name]: value }));
+  // Re-seed when the dialog opens or the edited record changes.
+  useEffect(() => {
+    if (open) reset(defaults);
+  }, [open, defaults, reset]);
 
-  const submit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setBusy(true);
-    setError(null);
-    try {
-      await onSubmit(values);
-    } catch (err: any) {
-      setError(err?.message ?? "Save failed");
-      setBusy(false);
-    }
-  };
+  const submit = handleSubmit(async (values) => {
+    await onSubmit(values);
+  });
+
+  const busy = submitting || isSubmitting;
 
   return (
-    <div className="modal-backdrop" onClick={onCancel}>
-      <div className="modal" onClick={(e) => e.stopPropagation()}>
-        <h3>{title}</h3>
-        <form onSubmit={submit}>
-          {fields.map((f) => (
-            <div className="field" key={f.name}>
-              <label>
-                {f.label}
-                {f.required ? <span className="req"> *</span> : null}
-              </label>
-              {f.type === "select" ? (
-                <select
-                  value={values[f.name]}
-                  required={f.required}
-                  onChange={(e) => set(f.name, e.target.value)}
-                >
-                  <option value="">— none —</option>
-                  {f.options?.map((o) => (
-                    <option key={o.value} value={o.value}>
-                      {o.label}
-                    </option>
-                  ))}
-                </select>
-              ) : f.type === "textarea" || f.type === "json" || f.type === "list" ? (
-                <textarea
-                  value={values[f.name]}
-                  placeholder={f.placeholder}
-                  required={f.required}
-                  rows={f.type === "textarea" ? 3 : 2}
-                  onChange={(e) => set(f.name, e.target.value)}
-                />
-              ) : (
-                <input
-                  type={f.type === "datetime" ? "datetime-local" : f.type === "date" ? "date" : "text"}
-                  value={values[f.name]}
-                  placeholder={f.placeholder}
-                  required={f.required}
-                  onChange={(e) => set(f.name, e.target.value)}
-                />
-              )}
-            </div>
-          ))}
-          {error ? <p className="error">{error}</p> : null}
-          <div className="modal-actions">
-            <button type="button" className="secondary" onClick={onCancel} disabled={busy}>
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent
+        className="max-h-[85vh] gap-0 overflow-y-auto sm:max-w-lg"
+        onKeyDown={(e) => {
+          if ((e.metaKey || e.ctrlKey) && e.key === "Enter") submit();
+        }}
+      >
+        <DialogHeader>
+          <DialogTitle>{title}</DialogTitle>
+          <DialogDescription className="sr-only">
+            Fill in the fields and save.
+          </DialogDescription>
+        </DialogHeader>
+
+        <form onSubmit={submit} className="space-y-4 py-2">
+          {fields.map((f) => {
+            const err = errors[f.name]?.message as string | undefined;
+            return (
+              <div key={f.name} className="space-y-1.5">
+                <Label htmlFor={f.name}>
+                  {f.label}
+                  {f.required ? (
+                    <span className="text-destructive"> *</span>
+                  ) : null}
+                </Label>
+
+                {f.type === "select" ? (
+                  <Controller
+                    control={control}
+                    name={f.name}
+                    render={({ field }) => (
+                      <Select
+                        value={field.value === "" ? NONE : field.value}
+                        onValueChange={(v) =>
+                          field.onChange(v === NONE ? "" : v)
+                        }
+                      >
+                        <SelectTrigger
+                          id={f.name}
+                          className="w-full"
+                          aria-invalid={!!err}
+                        >
+                          <SelectValue placeholder="— none —" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {!f.required && (
+                            <SelectItem value={NONE}>— none —</SelectItem>
+                          )}
+                          {f.options?.map((o) => (
+                            <SelectItem key={o.value} value={o.value}>
+                              {o.label}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    )}
+                  />
+                ) : f.type === "combobox" ? (
+                  <Controller
+                    control={control}
+                    name={f.name}
+                    render={({ field }) => (
+                      <Combobox
+                        options={f.options ?? []}
+                        value={field.value}
+                        onChange={field.onChange}
+                        placeholder={f.placeholder ?? "Select…"}
+                        clearable={!f.required}
+                      />
+                    )}
+                  />
+                ) : f.type === "textarea" || f.type === "json" || f.type === "list" ? (
+                  <Textarea
+                    id={f.name}
+                    rows={f.type === "textarea" ? 3 : 2}
+                    placeholder={f.placeholder}
+                    aria-invalid={!!err}
+                    className={f.type === "json" ? "font-mono text-xs" : undefined}
+                    {...register(f.name)}
+                  />
+                ) : (
+                  <Input
+                    id={f.name}
+                    type={
+                      f.type === "datetime"
+                        ? "datetime-local"
+                        : f.type === "date"
+                          ? "date"
+                          : "text"
+                    }
+                    placeholder={f.placeholder}
+                    aria-invalid={!!err}
+                    {...register(f.name)}
+                  />
+                )}
+
+                {f.hint && !err ? (
+                  <p className="text-xs text-muted-foreground">{f.hint}</p>
+                ) : null}
+                {err ? <p className="text-xs text-destructive">{err}</p> : null}
+              </div>
+            );
+          })}
+
+          <DialogFooter className="gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => onOpenChange(false)}
+              disabled={busy}
+            >
               Cancel
-            </button>
-            <button type="submit" disabled={busy}>
+            </Button>
+            <Button type="submit" disabled={busy}>
               {busy ? "Saving…" : "Save"}
-            </button>
-          </div>
+            </Button>
+          </DialogFooter>
         </form>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }

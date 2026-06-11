@@ -1,6 +1,6 @@
-# Project Manager - Admin
+# Project Manager - Admin Agent
 
-Local tooling for the Project Manager / Admin tool: a Dockerized Postgres database
+Local tooling for the Project Manager / Admin Agent tool: a Dockerized Postgres database
 owned by Prisma, plus a local web admin (Fastify API + React) for CRUD over the data.
 
 > **Quick start for the web admin:** `docker compose up -d postgres` → `pnpm install`

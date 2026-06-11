@@ -1,4 +1,4 @@
-# Local stack for "Project Manager - Admin".
+# Local stack for "Project Manager - Admin Agent".
 #   postgres -> holds the application data (owned by Prisma migrations)
 services:
   postgres:

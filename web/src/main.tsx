@@ -1,24 +1,40 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { Toaster } from "@/components/ui/sonner";
 import { Layout } from "./components/Layout.tsx";
 import { CapabilitiesPage } from "./pages/CapabilitiesPage.tsx";
 import { CustomersPage } from "./pages/CustomersPage.tsx";
-import { CustomerDetail } from "./pages/CustomerDetail.tsx";
-import "./styles.css";
+import { CustomerWorkspace } from "./pages/CustomerWorkspace.tsx";
+import { CrossCustomerPage } from "./pages/CrossCustomerPage.tsx";
+import "./index.css";
+
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      staleTime: 30_000,
+      refetchOnWindowFocus: false,
+    },
+  },
+});
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <BrowserRouter>
-      <Layout>
-        <Routes>
-          <Route path="/" element={<Navigate to="/customers" replace />} />
-          <Route path="/customers" element={<CustomersPage />} />
-          <Route path="/customers/:id" element={<CustomerDetail />} />
-          <Route path="/capabilities" element={<CapabilitiesPage />} />
-          <Route path="*" element={<Navigate to="/customers" replace />} />
-        </Routes>
-      </Layout>
-    </BrowserRouter>
+    <QueryClientProvider client={queryClient}>
+      <BrowserRouter>
+        <Layout>
+          <Routes>
+            <Route path="/" element={<Navigate to="/customers" replace />} />
+            <Route path="/customers" element={<CustomersPage />} />
+            <Route path="/customers/:id" element={<CustomerWorkspace />} />
+            <Route path="/capabilities" element={<CapabilitiesPage />} />
+            <Route path="/cross-customer" element={<CrossCustomerPage />} />
+            <Route path="*" element={<Navigate to="/customers" replace />} />
+          </Routes>
+        </Layout>
+      </BrowserRouter>
+      <Toaster />
+    </QueryClientProvider>
   </StrictMode>,
 );

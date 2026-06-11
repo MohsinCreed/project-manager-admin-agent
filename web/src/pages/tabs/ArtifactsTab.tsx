@@ -1,11 +1,11 @@
 import { ResourceManager } from "../../components/ResourceManager.tsx";
-import { ARTIFACT_TYPE, toOptions } from "../../enums.ts";
+import { ARTIFACT_TYPE, humanize, toOptions } from "../../enums.ts";
 import type { ColumnSpec, FieldSpec } from "../../types.ts";
 
 const columns: ColumnSpec[] = [
-  { key: "type", label: "Type" },
-  { key: "path", label: "Path" },
-  { key: "version", label: "Version" },
+  { key: "type", label: "Type", sortable: true, render: (r) => humanize(r.type) },
+  { key: "path", label: "Path", filter: "text" },
+  { key: "version", label: "Version", sortable: true },
 ];
 
 const fields: FieldSpec[] = [
@@ -14,7 +14,13 @@ const fields: FieldSpec[] = [
   { name: "version", label: "Version", type: "text", required: true },
 ];
 
-export function ArtifactsTab({ customerId, onChanged }: { customerId: string; onChanged?: () => void }) {
+export function ArtifactsTab({
+  customerId,
+  onChanged,
+}: {
+  customerId: string;
+  onChanged?: () => void;
+}) {
   return (
     <ResourceManager
       title="Artifacts"
@@ -24,6 +30,7 @@ export function ArtifactsTab({ customerId, onChanged }: { customerId: string; on
       scope={{ customerId }}
       onChanged={onChanged}
       newLabel="New artifact"
+      noun="Artifact"
     />
   );
 }

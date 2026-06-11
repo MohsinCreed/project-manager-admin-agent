@@ -2,11 +2,11 @@ import { ResourceManager } from "../components/ResourceManager.tsx";
 import type { ColumnSpec, FieldSpec } from "../types.ts";
 
 const columns: ColumnSpec[] = [
-  { key: "name", label: "Name" },
-  { key: "tier", label: "Tier" },
-  { key: "pilotStage", label: "Pilot stage" },
-  { key: "owner", label: "Owner" },
-  { key: "contractStatus", label: "Contract" },
+  { key: "name", label: "Name", sortable: true, filter: "text" },
+  { key: "tier", label: "Tier", sortable: true },
+  { key: "pilotStage", label: "Pilot stage", sortable: true },
+  { key: "owner", label: "Owner", sortable: true },
+  { key: "contractStatus", label: "Contract", sortable: true },
 ];
 
 const fields: FieldSpec[] = [
@@ -20,13 +20,17 @@ const fields: FieldSpec[] = [
 
 export function CustomersPage() {
   return (
-    <ResourceManager
-      title="Customers"
-      apiPath="/customers"
-      columns={columns}
-      fields={fields}
-      linkTo={(row) => `/customers/${row.id}`}
-      newLabel="New customer"
-    />
+    <div className="space-y-1">
+      <ResourceManager
+        title="Customers"
+        apiPath="/customers"
+        columns={columns}
+        fields={fields}
+        linkTo={(row) => `/customers/${row.id}`}
+        newLabel="New customer"
+        noun="Customer"
+        description="Select a customer to view meetings, requirements, to-dos, and more."
+      />
+    </div>
   );
 }

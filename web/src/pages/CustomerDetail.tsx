@@ -1,6 +1,16 @@
-import { useCallback, useEffect, useState } from "react";
-import { Link, useParams, useSearchParams } from "react-router-dom";
-import { api } from "../api.ts";
+import { useParams, useSearchParams } from "react-router-dom";
+import { Link } from "react-router-dom";
+import {
+  Breadcrumb,
+  BreadcrumbItem,
+  BreadcrumbLink,
+  BreadcrumbList,
+  BreadcrumbPage,
+  BreadcrumbSeparator,
+} from "@/components/ui/breadcrumb";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Skeleton } from "@/components/ui/skeleton";
+import { useResourceItem } from "../hooks/useResource.ts";
 import { OverviewTab } from "./tabs/OverviewTab.tsx";
 import { MeetingsTab } from "./tabs/MeetingsTab.tsx";
 import { RequirementsTab } from "./tabs/RequirementsTab.tsx";
@@ -21,53 +31,90 @@ export function CustomerDetail() {
   const { id } = useParams<{ id: string }>();
   const [searchParams, setSearchParams] = useSearchParams();
   const tab = searchParams.get("tab") ?? "overview";
-  const [customer, setCustomer] = useState<any | null>(null);
-  const [error, setError] = useState<string | null>(null);
 
-  const reload = useCallback(() => {
-    if (!id) return;
-    api
-      .get("/customers", id)
-      .then(setCustomer)
-      .catch((err) => setError(err?.message ?? "Failed to load customer"));
-  }, [id]);
+  const { data: customer, isPending, isError, error, refetch } =
+    useResourceItem<any>("/customers", id);
 
-  useEffect(() => {
-    reload();
-  }, [reload]);
+  const reload = () => {
+    void refetch();
+  };
 
-  if (error) return <p className="error">{error}</p>;
-  if (!customer || !id) return <p className="muted">Loading…</p>;
+  if (isError)
+    return (
+      <p className="text-sm text-destructive">
+        {(error as any)?.message ?? "Failed to load customer."}
+      </p>
+    );
+  if (isPending || !customer || !id)
+    return (
+      <div className="space-y-4">
+        <Skeleton className="h-5 w-48" />
+        <Skeleton className="h-9 w-64" />
+        <Skeleton className="h-48 w-full" />
+      </div>
+    );
 
-  const setTab = (key: string) => setSearchParams({ tab: key });
+  const activeLabel = TABS.find((t) => t.key === tab)?.label ?? "Overview";
+
+  const setTab = (key: string) => {
+    const next = new URLSearchParams(searchParams);
+    next.set("tab", key);
+    setSearchParams(next);
+  };
 
   return (
-    <div className="detail">
-      <div className="breadcrumb">
-        <Link to="/customers">← Customers</Link>
-        <h1>{customer.name}</h1>
+    <div className="space-y-5">
+      <div className="space-y-2">
+        <Breadcrumb>
+          <BreadcrumbList>
+            <BreadcrumbItem>
+              <BreadcrumbLink asChild>
+                <Link to="/customers">Customers</Link>
+              </BreadcrumbLink>
+            </BreadcrumbItem>
+            <BreadcrumbSeparator />
+            <BreadcrumbItem>
+              <BreadcrumbPage>{customer.name}</BreadcrumbPage>
+            </BreadcrumbItem>
+            <BreadcrumbSeparator />
+            <BreadcrumbItem>
+              <BreadcrumbPage className="text-muted-foreground">
+                {activeLabel}
+              </BreadcrumbPage>
+            </BreadcrumbItem>
+          </BreadcrumbList>
+        </Breadcrumb>
+        <h1 className="text-xl font-semibold">{customer.name}</h1>
       </div>
 
-      <nav className="tabs">
-        {TABS.map((t) => (
-          <button
-            key={t.key}
-            className={t.key === tab ? "tab active" : "tab"}
-            onClick={() => setTab(t.key)}
-          >
-            {t.label}
-          </button>
-        ))}
-      </nav>
+      <Tabs value={tab} onValueChange={setTab}>
+        <TabsList>
+          {TABS.map((t) => (
+            <TabsTrigger key={t.key} value={t.key}>
+              {t.label}
+            </TabsTrigger>
+          ))}
+        </TabsList>
 
-      <div className="tab-body">
-        {tab === "overview" && <OverviewTab customer={customer} reload={reload} />}
-        {tab === "meetings" && <MeetingsTab customerId={id} onChanged={reload} />}
-        {tab === "requirements" && <RequirementsTab customerId={id} onChanged={reload} />}
-        {tab === "todos" && <TodosTab customerId={id} onChanged={reload} />}
-        {tab === "bottlenecks" && <BottlenecksTab customerId={id} onChanged={reload} />}
-        {tab === "artifacts" && <ArtifactsTab customerId={id} onChanged={reload} />}
-      </div>
+        <TabsContent value="overview" className="mt-5">
+          <OverviewTab customer={customer} reload={reload} />
+        </TabsContent>
+        <TabsContent value="meetings" className="mt-5">
+          <MeetingsTab customerId={id} onChanged={reload} />
+        </TabsContent>
+        <TabsContent value="requirements" className="mt-5">
+          <RequirementsTab customerId={id} onChanged={reload} />
+        </TabsContent>
+        <TabsContent value="todos" className="mt-5">
+          <TodosTab customerId={id} onChanged={reload} />
+        </TabsContent>
+        <TabsContent value="bottlenecks" className="mt-5">
+          <BottlenecksTab customerId={id} onChanged={reload} />
+        </TabsContent>
+        <TabsContent value="artifacts" className="mt-5">
+          <ArtifactsTab customerId={id} onChanged={reload} />
+        </TabsContent>
+      </Tabs>
     </div>
   );
 }

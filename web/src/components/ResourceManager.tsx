@@ -1,6 +1,27 @@
-import { useCallback, useEffect, useState } from "react";
-import { api } from "../api.ts";
-import type { ColumnSpec, FieldSpec, FilterSpec } from "../types.ts";
+// Orchestrates a resource: list (TanStack Query) + DataTable + ResourceForm +
+// delete confirmation. Per-column filtering/sorting now lives in the ColumnSpec
+// (handled inside DataTable); this component owns create/edit/delete flow,
+// optimistic mutations, toasts, and empty/loading/error states.
+import { useState } from "react";
+import { Plus } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import {
+  useCreateResource,
+  useDeleteResource,
+  useResourceList,
+  useUpdateResource,
+} from "../hooks/useResource.ts";
+import type { ColumnSpec, FieldSpec } from "../types.ts";
 import { DataTable } from "./DataTable.tsx";
 import { ResourceForm } from "./ResourceForm.tsx";
 
@@ -10,17 +31,17 @@ interface Props {
   apiPath: string;
   columns: ColumnSpec[];
   fields: FieldSpec[];
-  /** Fixed scope merged into list query AND create/update body (e.g. { customerId }). */
+  /** Fixed scope merged into the list query AND create/update body (e.g. { customerId }). */
   scope?: Record<string, string>;
-  /** Optional filter dropdowns shown above the table. */
-  filters?: FilterSpec[];
   /** If set, the first table column links here. */
   linkTo?: (row: any) => string;
   /** Called after any successful create/update/delete (e.g. to refresh counts). */
   onChanged?: () => void;
   newLabel?: string;
-  /** Singular noun for the form title; defaults to title without a trailing "s". */
+  /** Singular noun for the form/toasts; defaults to title without a trailing "s". */
   noun?: string;
+  /** Optional one-line description shown under the title. */
+  description?: string;
 }
 
 export function ResourceManager({
@@ -29,108 +50,129 @@ export function ResourceManager({
   columns,
   fields,
   scope,
-  filters,
   linkTo,
   onChanged,
   newLabel,
   noun,
+  description,
 }: Props) {
-  const [rows, setRows] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const singular = noun ?? title.replace(/s$/, "");
   const [editing, setEditing] = useState<any | "new" | null>(null);
-  const [filterValues, setFilterValues] = useState<Record<string, string>>({});
+  const [deleting, setDeleting] = useState<any | null>(null);
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const query = { ...scope, ...filterValues };
-      setRows(await api.list(apiPath, query));
-    } catch (err: any) {
-      setError(err?.message ?? "Failed to load");
-    } finally {
-      setLoading(false);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [apiPath, JSON.stringify(scope), JSON.stringify(filterValues)]);
+  const list = useResourceList(apiPath, scope);
+  const rows = list.data ?? [];
 
-  useEffect(() => {
-    load();
-  }, [load]);
+  const createMut = useCreateResource(apiPath, singular);
+  const updateMut = useUpdateResource(apiPath, singular);
+  const deleteMut = useDeleteResource(apiPath, singular);
+
+  const formOpen = editing !== null;
 
   const save = async (values: Record<string, string>) => {
     const body = { ...values, ...scope };
-    if (editing === "new") await api.create(apiPath, body);
-    else await api.update(apiPath, editing.id, body);
-    setEditing(null);
-    await load();
-    onChanged?.();
-  };
-
-  const remove = async (row: any) => {
-    if (!confirm("Delete this record?")) return;
     try {
-      await api.remove(apiPath, row.id);
-      await load();
+      if (editing === "new") {
+        await createMut.mutateAsync(body);
+      } else {
+        await updateMut.mutateAsync({ id: editing.id, body });
+      }
       onChanged?.();
-    } catch (err: any) {
-      alert(err?.message ?? "Delete failed");
+      setEditing(null);
+    } catch {
+      // Toast already fired by the mutation; keep the dialog open to retry.
     }
   };
 
+  const inlineSave = (row: any, field: string, value: string) => {
+    updateMut.mutate(
+      { id: row.id, body: { [field]: value } },
+      { onSuccess: () => onChanged?.() },
+    );
+  };
+
+  const confirmDelete = () => {
+    if (!deleting) return;
+    deleteMut.mutate(deleting.id, { onSuccess: () => onChanged?.() });
+    setDeleting(null);
+  };
+
+  const emptyState = (
+    <div className="flex flex-col items-center justify-center gap-3 rounded-lg border border-dashed bg-card/50 py-14 text-center">
+      <p className="text-sm text-muted-foreground">
+        No {title.toLowerCase()} yet.
+      </p>
+      <Button onClick={() => setEditing("new")}>
+        <Plus className="size-4" />
+        {newLabel ?? `New ${singular.toLowerCase()}`}
+      </Button>
+    </div>
+  );
+
   return (
-    <section className="resource">
-      <div className="resource-head">
-        <h2>{title}</h2>
-        <button onClick={() => setEditing("new")}>{newLabel ?? "New"}</button>
+    <section className="space-y-4">
+      <div className="flex items-start justify-between gap-4">
+        <div>
+          <h2 className="text-base font-semibold">{title}</h2>
+          {description ? (
+            <p className="text-sm text-muted-foreground">{description}</p>
+          ) : null}
+        </div>
+        <Button onClick={() => setEditing("new")} className="shrink-0">
+          <Plus className="size-4" />
+          {newLabel ?? `New ${singular.toLowerCase()}`}
+        </Button>
       </div>
 
-      {filters?.length ? (
-        <div className="filters">
-          {filters.map((f) => (
-            <label key={f.name}>
-              {f.label}
-              <select
-                value={filterValues[f.name] ?? ""}
-                onChange={(e) =>
-                  setFilterValues((v) => ({ ...v, [f.name]: e.target.value }))
-                }
-              >
-                <option value="">All</option>
-                {f.options.map((o) => (
-                  <option key={o.value} value={o.value}>
-                    {o.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-          ))}
-        </div>
-      ) : null}
-
-      {error ? <p className="error">{error}</p> : null}
-      {loading ? (
-        <p className="muted">Loading…</p>
+      {list.isError ? (
+        <p className="text-sm text-destructive">
+          {(list.error as any)?.message ?? "Failed to load."}
+        </p>
       ) : (
         <DataTable
           rows={rows}
           columns={columns}
+          loading={list.isPending}
           linkTo={linkTo}
           onEdit={(r) => setEditing(r)}
-          onDelete={remove}
+          onDelete={(r) => setDeleting(r)}
+          onInlineSave={inlineSave}
+          emptyState={emptyState}
         />
       )}
 
-      {editing !== null ? (
-        <ResourceForm
-          title={`${editing === "new" ? "New" : "Edit"} ${noun ?? title.replace(/s$/, "")}`}
-          fields={fields}
-          initial={editing === "new" ? null : editing}
-          onCancel={() => setEditing(null)}
-          onSubmit={save}
-        />
-      ) : null}
+      <ResourceForm
+        title={`${editing === "new" ? "New" : "Edit"} ${singular}`}
+        fields={fields}
+        initial={editing === "new" ? null : editing}
+        open={formOpen}
+        onOpenChange={(o) => !o && setEditing(null)}
+        onSubmit={save}
+        submitting={createMut.isPending || updateMut.isPending}
+      />
+
+      <AlertDialog
+        open={deleting !== null}
+        onOpenChange={(o) => !o && setDeleting(null)}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete this {singular.toLowerCase()}?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This action cannot be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={confirmDelete}
+              className="bg-destructive text-white hover:bg-destructive/90"
+            >
+              Delete
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </section>
   );
 }
