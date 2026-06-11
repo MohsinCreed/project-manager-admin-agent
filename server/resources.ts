@@ -1,0 +1,110 @@
+import type { ResourceConfig } from "./crud.ts";
+
+/**
+ * Per-model CRUD configuration. Field whitelists mirror prisma/schema.prisma
+ * (system fields id/createdAt/updatedAt are never client-settable).
+ */
+export const resources: ResourceConfig[] = [
+  {
+    path: "capabilities",
+    model: "capability",
+    createFields: ["name", "agent", "description", "status"],
+    updateFields: ["name", "agent", "description", "status"],
+    listFilters: ["agent", "status"],
+    orderBy: { name: "asc" },
+  },
+  {
+    path: "customers",
+    model: "customer",
+    createFields: ["name", "tier", "pilotStage", "owner", "contractStatus", "notes"],
+    updateFields: ["name", "tier", "pilotStage", "owner", "contractStatus", "notes"],
+    nullableFields: ["notes"],
+    orderBy: { name: "asc" },
+    // Overview tab needs counts of related records.
+    detailInclude: {
+      _count: {
+        select: {
+          meetings: true,
+          items: true,
+          todos: true,
+          bottlenecks: true,
+          artifacts: true,
+        },
+      },
+    },
+  },
+  {
+    path: "meetings",
+    model: "meeting",
+    createFields: ["customerId", "occurredAt", "transcriptPath", "attendees", "summary"],
+    updateFields: ["customerId", "occurredAt", "transcriptPath", "attendees", "summary"],
+    listFilters: ["customerId"],
+    dateFields: ["occurredAt"],
+    arrayFields: ["attendees"],
+    nullableFields: ["transcriptPath", "summary"],
+    orderBy: { occurredAt: "desc" },
+  },
+  {
+    path: "items",
+    model: "item",
+    createFields: [
+      "customerId",
+      "meetingId",
+      "type",
+      "rawText",
+      "interpretedText",
+      "linkedCapabilityId",
+      "classification",
+      "status",
+      "priority",
+      "jiraKey",
+      "meta",
+    ],
+    updateFields: [
+      "customerId",
+      "meetingId",
+      "type",
+      "rawText",
+      "interpretedText",
+      "linkedCapabilityId",
+      "classification",
+      "status",
+      "priority",
+      "jiraKey",
+      "meta",
+    ],
+    listFilters: ["customerId", "type", "classification"],
+    jsonFields: ["meta"],
+    nullableFields: ["meetingId", "interpretedText", "linkedCapabilityId", "jiraKey"],
+    include: { linkedCapability: true },
+    orderBy: { createdAt: "desc" },
+  },
+  {
+    path: "todos",
+    model: "todo",
+    createFields: ["customerId", "itemId", "description", "status", "due", "owner"],
+    updateFields: ["customerId", "itemId", "description", "status", "due", "owner"],
+    listFilters: ["customerId"],
+    dateFields: ["due"],
+    nullableFields: ["customerId", "itemId"],
+    orderBy: { createdAt: "desc" },
+  },
+  {
+    path: "bottlenecks",
+    model: "bottleneck",
+    createFields: ["customerId", "description", "severity", "status", "meta"],
+    updateFields: ["customerId", "description", "severity", "status", "meta"],
+    listFilters: ["customerId"],
+    jsonFields: ["meta"],
+    nullableFields: ["customerId"],
+    orderBy: { createdAt: "desc" },
+  },
+  {
+    path: "artifacts",
+    model: "artifact",
+    createFields: ["customerId", "type", "path", "version"],
+    updateFields: ["customerId", "type", "path", "version"],
+    listFilters: ["customerId"],
+    orderBy: { createdAt: "desc" },
+  },
+];
