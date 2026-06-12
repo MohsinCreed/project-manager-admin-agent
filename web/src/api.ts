@@ -26,6 +26,16 @@ async function request<T = any>(method: string, path: string, body?: unknown): P
   return data as T;
 }
 
+async function upload<T = any>(path: string, form: FormData): Promise<T> {
+  // No Content-Type header: the browser sets the multipart boundary itself.
+  const res = await fetch(`${BASE}${path}`, { method: "POST", body: form });
+  const data = await res.json().catch(() => null);
+  if (!res.ok) {
+    throw new Error((data && data.error) || `${res.status} ${res.statusText}`);
+  }
+  return data as T;
+}
+
 export const api = {
   list: <T = any>(path: string, query?: Record<string, string | undefined>) =>
     request<T[]>("GET", `${path}${qs(query)}`),
@@ -34,4 +44,5 @@ export const api = {
   update: <T = any>(path: string, id: string, body: unknown) =>
     request<T>("PATCH", `${path}/${id}`, body),
   remove: (path: string, id: string) => request("DELETE", `${path}/${id}`),
+  upload,
 };

@@ -12,8 +12,31 @@ const columns: ColumnSpec[] = [
   },
   { key: "attendees", label: "Attendees", render: (r) => (r.attendees ?? []).join(", ") },
   { key: "summary", label: "Summary", render: (r) => truncate(r.summary, 80) },
-  { key: "transcriptPath", label: "Transcript" },
+  {
+    key: "transcriptPath",
+    label: "Transcript",
+    render: (r) =>
+      r.transcriptPath ? (
+        <a
+          href={`/api/uploads/transcript/download?path=${encodeURIComponent(r.transcriptPath)}`}
+          target="_blank"
+          rel="noreferrer"
+          className="text-foreground underline-offset-4 hover:underline"
+          onClick={(e) => e.stopPropagation()}
+        >
+          {transcriptName(r.transcriptPath)}
+        </a>
+      ) : (
+        <span className="text-muted-foreground">—</span>
+      ),
+  },
 ];
+
+/** Friendly filename from a stored transcript path. */
+function transcriptName(pathValue: string): string {
+  const base = pathValue.split(/[\\/]/).pop() ?? pathValue;
+  return base.replace(/^\d+_/, "");
+}
 
 const fields: FieldSpec[] = [
   { name: "occurredAt", label: "Occurred at", type: "datetime", required: true },
@@ -24,7 +47,7 @@ const fields: FieldSpec[] = [
     placeholder: "Alice, Bob",
     hint: "Comma or newline separated.",
   },
-  { name: "transcriptPath", label: "Transcript path", type: "text" },
+  { name: "transcriptPath", label: "Transcript", type: "file" },
   { name: "summary", label: "Summary", type: "textarea" },
 ];
 

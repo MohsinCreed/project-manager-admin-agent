@@ -27,6 +27,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { buildZodSchema, type FieldSpec } from "../types.ts";
 import { toDateInput, toDateTimeInput } from "../format.ts";
 import { Combobox } from "./Combobox.tsx";
+import { FileUploadField } from "./FileUploadField.tsx";
 
 const NONE = "__none__";
 
@@ -38,6 +39,8 @@ interface Props {
   onOpenChange: (open: boolean) => void;
   onSubmit: (values: Record<string, string>) => Promise<void> | void;
   submitting?: boolean;
+  /** Passed to `file` fields so uploads can be organised per customer. */
+  customerId?: string;
 }
 
 function prefill(field: FieldSpec, initial?: Record<string, any> | null): string {
@@ -65,6 +68,7 @@ export function ResourceForm({
   onOpenChange,
   onSubmit,
   submitting,
+  customerId,
 }: Props) {
   const schema = useMemo(() => buildZodSchema(fields), [fields]);
   const defaults = useMemo(() => {
@@ -164,6 +168,20 @@ export function ResourceForm({
                         onChange={field.onChange}
                         placeholder={f.placeholder ?? "Select…"}
                         clearable={!f.required}
+                      />
+                    )}
+                  />
+                ) : f.type === "file" ? (
+                  <Controller
+                    control={control}
+                    name={f.name}
+                    render={({ field }) => (
+                      <FileUploadField
+                        id={f.name}
+                        value={field.value}
+                        onChange={field.onChange}
+                        customerId={customerId}
+                        invalid={!!err}
                       />
                     )}
                   />

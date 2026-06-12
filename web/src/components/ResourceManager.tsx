@@ -149,6 +149,7 @@ export function ResourceManager({
         onOpenChange={(o) => !o && setEditing(null)}
         onSubmit={save}
         submitting={createMut.isPending || updateMut.isPending}
+        customerId={scope?.customerId}
       />
 
       <AlertDialog

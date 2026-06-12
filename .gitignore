@@ -4,6 +4,9 @@ node_modules/
 # Build output
 web/dist/
 
+# Uploaded transcripts (never commit user files)
+/uploads/
+
 # Vite cache
 .vite/
 web/.vite/

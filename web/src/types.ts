@@ -9,7 +9,8 @@ export type FieldType =
   | "date"
   | "datetime"
   | "json"
-  | "list";
+  | "list"
+  | "file";
 
 export interface Option {
   value: string;
