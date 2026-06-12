@@ -44,6 +44,14 @@ enum ArtifactType {
   mmd
 }
 
+enum CustomerStatus {
+  prospect
+  demoed
+  piloting
+  live
+  on_hold
+}
+
 // ---------- Models ----------
 model Capability {
   id          String           @id @default(cuid())
@@ -57,12 +65,9 @@ model Capability {
 }
 
 model Customer {
-  id             String       @id @default(cuid())
+  id             String         @id @default(cuid())
   name           String
-  tier           String
-  pilotStage     String
-  owner          String
-  contractStatus String
+  status         CustomerStatus @default(prospect)
   notes          String?
   meetings       Meeting[]
   items          Item[]

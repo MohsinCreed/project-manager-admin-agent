@@ -48,6 +48,13 @@ const MAPS: Record<BadgeKind, Record<string, Tone>> = {
     beta: "amber",
     roadmap: "gray",
   },
+  customerStatus: {
+    prospect: "gray",
+    demoed: "blue",
+    piloting: "amber",
+    live: "green",
+    on_hold: "red",
+  },
   agent: {
     helpdesk: "blue",
     admin: "purple",

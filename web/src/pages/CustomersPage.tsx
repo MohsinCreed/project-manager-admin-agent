@@ -1,20 +1,21 @@
 import { ResourceManager } from "../components/ResourceManager.tsx";
+import { CUSTOMER_STATUS, toOptions } from "../enums.ts";
 import type { ColumnSpec, FieldSpec } from "../types.ts";
 
 const columns: ColumnSpec[] = [
   { key: "name", label: "Name", sortable: true, filter: "text" },
-  { key: "tier", label: "Tier", sortable: true },
-  { key: "pilotStage", label: "Pilot stage", sortable: true },
-  { key: "owner", label: "Owner", sortable: true },
-  { key: "contractStatus", label: "Contract", sortable: true },
+  { key: "status", label: "Status", badge: "customerStatus", sortable: true },
 ];
 
 const fields: FieldSpec[] = [
   { name: "name", label: "Name", type: "text", required: true },
-  { name: "tier", label: "Tier", type: "text", required: true },
-  { name: "pilotStage", label: "Pilot stage", type: "text", required: true },
-  { name: "owner", label: "Owner", type: "text", required: true },
-  { name: "contractStatus", label: "Contract status", type: "text", required: true },
+  {
+    name: "status",
+    label: "Status",
+    type: "select",
+    options: toOptions(CUSTOMER_STATUS),
+    required: true,
+  },
   { name: "notes", label: "Notes", type: "textarea" },
 ];
 

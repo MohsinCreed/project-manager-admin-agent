@@ -3,15 +3,20 @@ import { Pencil } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { ResourceForm } from "../../components/ResourceForm.tsx";
+import { FieldBadge } from "../../badges.tsx";
+import { CUSTOMER_STATUS, toOptions } from "../../enums.ts";
 import { useUpdateResource } from "../../hooks/useResource.ts";
 import type { FieldSpec } from "../../types.ts";
 
 const fields: FieldSpec[] = [
   { name: "name", label: "Name", type: "text", required: true },
-  { name: "tier", label: "Tier", type: "text", required: true },
-  { name: "pilotStage", label: "Pilot stage", type: "text", required: true },
-  { name: "owner", label: "Owner", type: "text", required: true },
-  { name: "contractStatus", label: "Contract status", type: "text", required: true },
+  {
+    name: "status",
+    label: "Status",
+    type: "select",
+    options: toOptions(CUSTOMER_STATUS),
+    required: true,
+  },
   { name: "notes", label: "Notes", type: "textarea" },
 ];
 
@@ -62,7 +67,11 @@ export function OverviewTab({
                 {f.label}
               </dt>
               <dd className="text-sm whitespace-pre-wrap">
-                {customer[f.name] || <span className="text-muted-foreground">—</span>}
+                {f.name === "status" ? (
+                  <FieldBadge kind="customerStatus" value={customer.status} />
+                ) : (
+                  customer[f.name] || <span className="text-muted-foreground">—</span>
+                )}
               </dd>
             </div>
           ))}

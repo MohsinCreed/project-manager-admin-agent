@@ -16,8 +16,8 @@ export const resources: ResourceConfig[] = [
   {
     path: "customers",
     model: "customer",
-    createFields: ["name", "tier", "pilotStage", "owner", "contractStatus", "notes"],
-    updateFields: ["name", "tier", "pilotStage", "owner", "contractStatus", "notes"],
+    createFields: ["name", "status", "notes"],
+    updateFields: ["name", "status", "notes"],
     nullableFields: ["notes"],
     orderBy: { name: "asc" },
     // Overview tab needs counts of related records.
