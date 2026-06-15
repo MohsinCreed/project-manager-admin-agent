@@ -2,6 +2,7 @@ import Fastify from "fastify";
 import { registerCrud, HttpError } from "./crud.ts";
 import { resources } from "./resources.ts";
 import { registerUploads } from "./uploads.ts";
+import { registerMeetings } from "./meetings.ts";
 
 const app = Fastify({ logger: true });
 
@@ -13,6 +14,9 @@ for (const cfg of resources) registerCrud(app, cfg);
 
 // Transcript file upload + download.
 await registerUploads(app);
+
+// Transcript processing (AI summary + requirement extraction).
+registerMeetings(app);
 
 // Map our HttpErrors and Prisma errors to clean JSON responses.
 app.setErrorHandler((err, _req, reply) => {

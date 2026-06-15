@@ -1,4 +1,5 @@
 import { ResourceManager } from "../../components/ResourceManager.tsx";
+import { ProcessTranscriptButton } from "../../components/ProcessTranscriptButton.tsx";
 import { fmtDateTime, truncate } from "../../format.ts";
 import type { ColumnSpec, FieldSpec } from "../../types.ts";
 
@@ -68,6 +69,15 @@ export function MeetingsTab({
       onChanged={onChanged}
       newLabel="New meeting"
       noun="Meeting"
+      fieldSlots={{
+        transcriptPath: (ctx) => (
+          <ProcessTranscriptButton
+            meetingId={ctx.recordId}
+            transcriptPath={ctx.getValue("transcriptPath")}
+            onProcessed={(summary) => ctx.setValue("summary", summary)}
+          />
+        ),
+      }}
     />
   );
 }

@@ -2,7 +2,7 @@
 // Renders inputs/selects/combobox/textarea from FieldSpec[]. Form values are
 // strings (the API coerces them back to Date/array/JSON server-side). Supports
 // inline validation, Cmd/Ctrl+Enter submit, and clear saving states.
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, type ReactNode } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Button } from "@/components/ui/button";
@@ -41,6 +41,15 @@ interface Props {
   submitting?: boolean;
   /** Passed to `file` fields so uploads can be organised per customer. */
   customerId?: string;
+  /** Optional extra UI rendered below a given field (keyed by field name). */
+  fieldSlots?: Record<string, (ctx: FieldSlotCtx) => ReactNode>;
+}
+
+export interface FieldSlotCtx {
+  /** Id of the record being edited, or undefined when creating a new one. */
+  recordId?: string;
+  getValue: (name: string) => string;
+  setValue: (name: string, value: string) => void;
 }
 
 function prefill(field: FieldSpec, initial?: Record<string, any> | null): string {
@@ -69,6 +78,7 @@ export function ResourceForm({
   onSubmit,
   submitting,
   customerId,
+  fieldSlots,
 }: Props) {
   const schema = useMemo(() => buildZodSchema(fields), [fields]);
   const defaults = useMemo(() => {
@@ -82,6 +92,8 @@ export function ResourceForm({
     handleSubmit,
     control,
     reset,
+    watch,
+    setValue,
     formState: { errors, isSubmitting },
   } = useForm<Record<string, string>>({
     resolver: zodResolver(schema as any),
@@ -98,6 +110,14 @@ export function ResourceForm({
   });
 
   const busy = submitting || isSubmitting;
+
+  // Subscribe to all values so slots re-render as fields change.
+  const values = watch();
+  const slotCtx: FieldSlotCtx = {
+    recordId: initial?.id,
+    getValue: (name) => values[name] ?? "",
+    setValue: (name, value) => setValue(name, value, { shouldDirty: true }),
+  };
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -214,6 +234,7 @@ export function ResourceForm({
                   <p className="text-xs text-muted-foreground">{f.hint}</p>
                 ) : null}
                 {err ? <p className="text-xs text-destructive">{err}</p> : null}
+                {fieldSlots?.[f.name]?.(slotCtx) ?? null}
               </div>
             );
           })}

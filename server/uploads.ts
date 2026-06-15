@@ -27,7 +27,7 @@ function originalNameFromPath(rel: string): string {
 }
 
 /** Resolve a client-supplied relative path and ensure it stays inside uploads/. */
-function resolveInsideUploads(rel: string): string {
+export function resolveInsideUploads(rel: string): string {
   const abs = path.resolve(UPLOADS_ROOT, rel.replace(/^uploads[\\/]/, ""));
   const root = UPLOADS_ROOT + path.sep;
   if (abs !== UPLOADS_ROOT && !abs.startsWith(root)) {

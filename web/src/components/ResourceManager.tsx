@@ -23,7 +23,8 @@ import {
 } from "../hooks/useResource.ts";
 import type { ColumnSpec, FieldSpec } from "../types.ts";
 import { DataTable } from "./DataTable.tsx";
-import { ResourceForm } from "./ResourceForm.tsx";
+import { ResourceForm, type FieldSlotCtx } from "./ResourceForm.tsx";
+import type { ReactNode } from "react";
 
 interface Props {
   title: string;
@@ -42,6 +43,8 @@ interface Props {
   noun?: string;
   /** Optional one-line description shown under the title. */
   description?: string;
+  /** Optional extra UI rendered below a given form field (keyed by field name). */
+  fieldSlots?: Record<string, (ctx: FieldSlotCtx) => ReactNode>;
 }
 
 export function ResourceManager({
@@ -55,6 +58,7 @@ export function ResourceManager({
   newLabel,
   noun,
   description,
+  fieldSlots,
 }: Props) {
   const singular = noun ?? title.replace(/s$/, "");
   const [editing, setEditing] = useState<any | "new" | null>(null);
@@ -150,6 +154,7 @@ export function ResourceManager({
         onSubmit={save}
         submitting={createMut.isPending || updateMut.isPending}
         customerId={scope?.customerId}
+        fieldSlots={fieldSlots}
       />
 
       <AlertDialog
