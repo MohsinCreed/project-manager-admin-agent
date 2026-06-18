@@ -1,11 +1,14 @@
-import type { ReactNode } from "react";
+﻿import type { ReactNode } from "react";
 import { NavLink } from "react-router-dom";
-import { Boxes, LayoutGrid, Users } from "lucide-react";
+import { Boxes, BrainCircuit, LayoutGrid, ListChecks, Users } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { AiLogsPanel } from "@/components/AiLogsPanel";
 
 const NAV = [
   { to: "/customers", label: "Customers", icon: Users },
+  { to: "/use-cases", label: "Use Cases", icon: ListChecks },
   { to: "/capabilities", label: "Capabilities", icon: Boxes },
+  { to: "/embeddings", label: "Embeddings", icon: BrainCircuit },
   { to: "/cross-customer", label: "Cross-Customer", icon: LayoutGrid },
 ];
 
@@ -36,6 +39,9 @@ export function Layout({ children }: { children: ReactNode }) {
             </NavLink>
           ))}
         </nav>
+        <div className="mt-auto pt-4 border-t">
+          <AiLogsPanel />
+        </div>
       </aside>
       <main className="min-w-0 overflow-x-hidden px-6 py-6 lg:px-8">{children}</main>
     </div>

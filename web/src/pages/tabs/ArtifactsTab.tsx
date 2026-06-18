@@ -4,7 +4,20 @@ import type { ColumnSpec, FieldSpec } from "../../types.ts";
 
 const columns: ColumnSpec[] = [
   { key: "type", label: "Type", sortable: true, render: (r) => humanize(r.type) },
-  { key: "path", label: "Path", filter: "text" },
+  {
+    key: "path",
+    label: "Path",
+    filter: "text",
+    className: "max-w-[280px]",
+    render: (r) =>
+      r.path ? (
+        <span className="block truncate font-mono text-xs" title={r.path}>
+          {r.path}
+        </span>
+      ) : (
+        <span className="text-muted-foreground">—</span>
+      ),
+  },
   { key: "version", label: "Version", sortable: true },
 ];
 

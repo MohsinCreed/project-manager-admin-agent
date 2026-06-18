@@ -23,6 +23,8 @@ export interface ResourceConfig {
   listFilters?: string[];
   /** Relations to include on every response. */
   include?: Record<string, unknown>;
+  /** Optional side-effect called fire-and-forget after create or update. */
+  afterWrite?: (id: string) => void;
   /** Relations to include on GET /:id (defaults to `include`). */
   detailInclude?: Record<string, unknown>;
   orderBy?: Record<string, unknown> | Record<string, unknown>[];
@@ -113,6 +115,7 @@ export function registerCrud(app: FastifyInstance, cfg: ResourceConfig) {
   app.post(base, async (req, reply) => {
     const data = buildData(cfg.createFields, req.body as Record<string, unknown>, cfg);
     const rec = await model().create({ data, include: cfg.include });
+    cfg.afterWrite?.(rec.id);
     reply.code(201);
     return rec;
   });
@@ -120,7 +123,9 @@ export function registerCrud(app: FastifyInstance, cfg: ResourceConfig) {
   app.patch(`${base}/:id`, async (req) => {
     const { id } = req.params as { id: string };
     const data = buildData(cfg.updateFields, req.body as Record<string, unknown>, cfg);
-    return model().update({ where: { id }, data, include: cfg.include });
+    const rec = await model().update({ where: { id }, data, include: cfg.include });
+    cfg.afterWrite?.(rec.id);
+    return rec;
   });
 
   app.delete(`${base}/:id`, async (req, reply) => {

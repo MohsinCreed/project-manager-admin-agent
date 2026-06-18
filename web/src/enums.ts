@@ -6,23 +6,24 @@
 import type { Option } from "./types.ts";
 
 // --- Real DB enums (frozen in the schema) ---
-export const AGENT = ["helpdesk", "admin"] as const;
-export const CAPABILITY_STATUS = ["live", "beta", "roadmap"] as const;
-export const ITEM_TYPE = ["feedback", "custom_req", "interest", "misc"] as const;
+export const FEATURE_STATUS = ["live", "roadmap", "in_development", "cancelled"] as const;
+export const ITEM_TYPE = ["feedback", "custom_req", "change_req"] as const;
 export const CLASSIFICATION = ["standard", "config", "custom", "roadmap", "out_of_scope"] as const;
 export const ARTIFACT_TYPE = ["prd", "spec", "mmd"] as const;
 export const CUSTOMER_STATUS = ["prospect", "demoed", "piloting", "live", "on_hold"] as const;
 
 // --- Canonical sets for free-text fields (UI convention) ---
 export const STATUS = ["open", "in_progress", "blocked", "done"] as const;
-export const PRIORITY = ["low", "medium", "high", "urgent"] as const;
+export const PRIORITY = ["low", "medium", "high"] as const;
 export const SEVERITY = ["low", "medium", "high", "critical"] as const;
 
 // Human-friendly labels for the snake_case enum values.
 const LABELS: Record<string, string> = {
   custom_req: "Custom request",
+  change_req: "Change request",
   out_of_scope: "Out of scope",
   in_progress: "In progress",
+  in_development: "In development",
   on_hold: "On hold",
   prd: "PRD",
   spec: "Spec",

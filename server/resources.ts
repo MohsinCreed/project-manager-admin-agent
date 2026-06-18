@@ -1,4 +1,5 @@
 import type { ResourceConfig } from "./crud.ts";
+import { syncCapabilityEmbedding } from "./capability-sync.ts";
 
 /**
  * Per-model CRUD configuration. Field whitelists mirror prisma/schema.prisma
@@ -6,19 +7,30 @@ import type { ResourceConfig } from "./crud.ts";
  */
 export const resources: ResourceConfig[] = [
   {
+    path: "usecases",
+    model: "useCase",
+    createFields: ["name", "description", "status"],
+    updateFields: ["name", "description", "status"],
+    listFilters: ["status"],
+    orderBy: { name: "asc" },
+  },
+  {
     path: "capabilities",
     model: "capability",
-    createFields: ["name", "agent", "description", "status"],
-    updateFields: ["name", "agent", "description", "status"],
-    listFilters: ["agent", "status"],
+    createFields: ["useCaseId", "followsId", "name", "description", "status"],
+    updateFields: ["useCaseId", "followsId", "name", "description", "status"],
+    listFilters: ["useCaseId", "status"],
+    nullableFields: ["useCaseId", "followsId"],
+    include: { useCase: true, follows: true },
     orderBy: { name: "asc" },
+    afterWrite: (id) => syncCapabilityEmbedding(id).catch(console.error),
   },
   {
     path: "customers",
     model: "customer",
-    createFields: ["name", "status", "notes"],
-    updateFields: ["name", "status", "notes"],
-    nullableFields: ["notes"],
+    createFields: ["name", "status", "notes", "businessProcessDoc"],
+    updateFields: ["name", "status", "notes", "businessProcessDoc"],
+    nullableFields: ["notes", "businessProcessDoc"],
     orderBy: { name: "asc" },
     // Overview tab needs counts of related records.
     detailInclude: {
@@ -51,6 +63,7 @@ export const resources: ResourceConfig[] = [
       "customerId",
       "meetingId",
       "type",
+      "name",
       "rawText",
       "interpretedText",
       "linkedCapabilityId",
@@ -64,6 +77,7 @@ export const resources: ResourceConfig[] = [
       "customerId",
       "meetingId",
       "type",
+      "name",
       "rawText",
       "interpretedText",
       "linkedCapabilityId",
@@ -75,7 +89,7 @@ export const resources: ResourceConfig[] = [
     ],
     listFilters: ["customerId", "type", "classification"],
     jsonFields: ["meta"],
-    nullableFields: ["meetingId", "interpretedText", "linkedCapabilityId", "jiraKey"],
+    nullableFields: ["meetingId", "name", "interpretedText", "linkedCapabilityId", "jiraKey"],
     include: { linkedCapability: true },
     orderBy: { createdAt: "desc" },
   },
@@ -105,6 +119,16 @@ export const resources: ResourceConfig[] = [
     createFields: ["customerId", "type", "path", "version"],
     updateFields: ["customerId", "type", "path", "version"],
     listFilters: ["customerId"],
+    orderBy: { createdAt: "desc" },
+  },
+  {
+    path: "business-processes",
+    model: "businessProcess",
+    createFields: ["customerId", "name", "description", "status", "owner", "notes", "meta"],
+    updateFields: ["customerId", "name", "description", "status", "owner", "notes", "meta"],
+    listFilters: ["customerId"],
+    nullableFields: ["description", "owner", "notes", "meta"],
+    jsonFields: ["meta"],
     orderBy: { createdAt: "desc" },
   },
 ];

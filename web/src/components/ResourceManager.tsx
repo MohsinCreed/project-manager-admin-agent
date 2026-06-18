@@ -45,6 +45,8 @@ interface Props {
   description?: string;
   /** Optional extra UI rendered below a given form field (keyed by field name). */
   fieldSlots?: Record<string, (ctx: FieldSlotCtx) => ReactNode>;
+  /** Optional extra buttons rendered next to the "New X" button in the header. */
+  actions?: ReactNode;
 }
 
 export function ResourceManager({
@@ -59,6 +61,7 @@ export function ResourceManager({
   noun,
   description,
   fieldSlots,
+  actions,
 }: Props) {
   const singular = noun ?? title.replace(/s$/, "");
   const [editing, setEditing] = useState<any | "new" | null>(null);
@@ -122,10 +125,13 @@ export function ResourceManager({
             <p className="text-sm text-muted-foreground">{description}</p>
           ) : null}
         </div>
-        <Button onClick={() => setEditing("new")} className="shrink-0">
-          <Plus className="size-4" />
-          {newLabel ?? `New ${singular.toLowerCase()}`}
-        </Button>
+        <div className="flex items-center gap-2 shrink-0">
+          {actions}
+          <Button onClick={() => setEditing("new")}>
+            <Plus className="size-4" />
+            {newLabel ?? `New ${singular.toLowerCase()}`}
+          </Button>
+        </div>
       </div>
 
       {list.isError ? (

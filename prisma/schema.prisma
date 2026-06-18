@@ -12,22 +12,17 @@ datasource db {
 }
 
 // ---------- Enums (only where options were specified) ----------
-enum AgentType {
-  helpdesk
-  admin
-}
-
-enum CapabilityStatus {
+enum FeatureStatus {
   live
-  beta
   roadmap
+  in_development
+  cancelled
 }
 
 enum ItemType {
   feedback
   custom_req
-  interest
-  misc
+  change_req
 }
 
 enum Classification {
@@ -53,29 +48,46 @@ enum CustomerStatus {
 }
 
 // ---------- Models ----------
+model UseCase {
+  id           String        @id @default(cuid())
+  name         String
+  description  String
+  status       FeatureStatus
+  capabilities Capability[]
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+}
+
 model Capability {
-  id          String           @id @default(cuid())
+  id          String        @id @default(cuid())
+  useCaseId   String?
+  useCase     UseCase?      @relation(fields: [useCaseId], references: [id])
+  followsId   String?
+  follows     Capability?   @relation("CapabilityChain", fields: [followsId], references: [id])
+  followedBy  Capability[]  @relation("CapabilityChain")
   name        String
-  agent       AgentType
   description String
-  status      CapabilityStatus
-  items       Item[] // Items linked via linkedCapability
-  createdAt   DateTime         @default(now())
-  updatedAt   DateTime         @updatedAt
+  status      FeatureStatus
+  embedding   Float[]
+  items       Item[]
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
 }
 
 model Customer {
-  id             String         @id @default(cuid())
-  name           String
-  status         CustomerStatus @default(prospect)
-  notes          String?
-  meetings       Meeting[]
-  items          Item[]
-  todos          Todo[]
-  bottlenecks    Bottleneck[]
-  artifacts      Artifact[]
-  createdAt      DateTime     @default(now())
-  updatedAt      DateTime     @updatedAt
+  id                String            @id @default(cuid())
+  name              String
+  status            CustomerStatus    @default(prospect)
+  notes             String?
+  meetings          Meeting[]
+  items             Item[]
+  todos             Todo[]
+  bottlenecks       Bottleneck[]
+  artifacts         Artifact[]
+  businessProcesses  BusinessProcess[]
+  businessProcessDoc String?
+  createdAt          DateTime         @default(now())
+  updatedAt         DateTime          @updatedAt
 }
 
 model Meeting {
@@ -98,6 +110,7 @@ model Item {
   customerId         String
   customer           Customer       @relation(fields: [customerId], references: [id])
   type               ItemType
+  name               String?
   rawText            String
   interpretedText    String?
   linkedCapabilityId String?
@@ -147,4 +160,18 @@ model Artifact {
   version    String
   createdAt  DateTime     @default(now())
   updatedAt  DateTime     @updatedAt
+}
+
+model BusinessProcess {
+  id          String    @id @default(cuid())
+  customerId  String
+  customer    Customer  @relation(fields: [customerId], references: [id])
+  name        String
+  description String?
+  status      String
+  owner       String?
+  notes       String?
+  meta        Json?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
 }

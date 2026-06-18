@@ -3,6 +3,8 @@ import { registerCrud, HttpError } from "./crud.ts";
 import { resources } from "./resources.ts";
 import { registerUploads } from "./uploads.ts";
 import { registerMeetings } from "./meetings.ts";
+import { registerCapabilitySync } from "./capability-sync.ts";
+import { readRecentLogs } from "./ai-log.ts";
 
 const app = Fastify({ logger: true });
 
@@ -17,6 +19,15 @@ await registerUploads(app);
 
 // Transcript processing (AI summary + requirement extraction).
 registerMeetings(app);
+
+// Capability embedding backfill endpoint.
+registerCapabilitySync(app);
+
+// AI processing log viewer.
+app.get("/api/logs/ai", async (req) => {
+  const { limit } = req.query as { limit?: string };
+  return readRecentLogs(Math.min(parseInt(limit ?? "100", 10), 500));
+});
 
 // Map our HttpErrors and Prisma errors to clean JSON responses.
 app.setErrorHandler((err, _req, reply) => {

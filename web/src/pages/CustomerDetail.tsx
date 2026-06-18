@@ -17,6 +17,7 @@ import { RequirementsTab } from "./tabs/RequirementsTab.tsx";
 import { TodosTab } from "./tabs/TodosTab.tsx";
 import { BottlenecksTab } from "./tabs/BottlenecksTab.tsx";
 import { ArtifactsTab } from "./tabs/ArtifactsTab.tsx";
+import { BusinessProcessTab } from "./tabs/BusinessProcessTab.tsx";
 
 const TABS = [
   { key: "overview", label: "Overview" },
@@ -25,6 +26,7 @@ const TABS = [
   { key: "todos", label: "To-dos" },
   { key: "bottlenecks", label: "Bottlenecks" },
   { key: "artifacts", label: "Artifacts" },
+  { key: "business-process", label: "Business Process" },
 ];
 
 export function CustomerDetail() {
@@ -113,6 +115,9 @@ export function CustomerDetail() {
         </TabsContent>
         <TabsContent value="artifacts" className="mt-5">
           <ArtifactsTab customerId={id} onChanged={reload} />
+        </TabsContent>
+        <TabsContent value="business-process" className="mt-5">
+          <BusinessProcessTab customerId={id} onChanged={reload} />
         </TabsContent>
       </Tabs>
     </div>

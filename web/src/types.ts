@@ -24,9 +24,8 @@ export type BadgeKind =
   | "status"
   | "priority"
   | "severity"
-  | "capabilityStatus"
-  | "customerStatus"
-  | "agent";
+  | "featureStatus"
+  | "customerStatus";
 
 export interface FieldSpec {
   name: string;

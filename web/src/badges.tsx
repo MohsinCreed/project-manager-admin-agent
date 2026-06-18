@@ -22,8 +22,7 @@ const MAPS: Record<BadgeKind, Record<string, Tone>> = {
   type: {
     feedback: "blue",
     custom_req: "purple",
-    interest: "teal",
-    misc: "gray",
+    change_req: "amber",
   },
   status: {
     open: "blue",
@@ -43,10 +42,11 @@ const MAPS: Record<BadgeKind, Record<string, Tone>> = {
     high: "amber",
     critical: "red",
   },
-  capabilityStatus: {
+  featureStatus: {
     live: "green",
-    beta: "amber",
     roadmap: "gray",
+    in_development: "blue",
+    cancelled: "red",
   },
   customerStatus: {
     prospect: "gray",
@@ -54,10 +54,6 @@ const MAPS: Record<BadgeKind, Record<string, Tone>> = {
     piloting: "amber",
     live: "green",
     on_hold: "red",
-  },
-  agent: {
-    helpdesk: "blue",
-    admin: "purple",
   },
 };
 

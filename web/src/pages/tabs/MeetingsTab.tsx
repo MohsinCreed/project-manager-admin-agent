@@ -1,6 +1,6 @@
 import { ResourceManager } from "../../components/ResourceManager.tsx";
-import { ProcessTranscriptButton } from "../../components/ProcessTranscriptButton.tsx";
-import { fmtDateTime, truncate } from "../../format.ts";
+import { TranscriptActionsPanel } from "../../components/TranscriptActionsPanel.tsx";
+import { fmtDateTime } from "../../format.ts";
 import type { ColumnSpec, FieldSpec } from "../../types.ts";
 
 const columns: ColumnSpec[] = [
@@ -11,8 +11,34 @@ const columns: ColumnSpec[] = [
     accessor: (r) => r.occurredAt ?? "",
     render: (r) => fmtDateTime(r.occurredAt),
   },
-  { key: "attendees", label: "Attendees", render: (r) => (r.attendees ?? []).join(", ") },
-  { key: "summary", label: "Summary", render: (r) => truncate(r.summary, 80) },
+  {
+    key: "attendees",
+    label: "Attendees",
+    className: "max-w-[180px]",
+    render: (r) => {
+      const text = (r.attendees ?? []).join(", ");
+      return text ? (
+        <span className="block truncate" title={text}>
+          {text}
+        </span>
+      ) : (
+        <span className="text-muted-foreground">—</span>
+      );
+    },
+  },
+  {
+    key: "summary",
+    label: "Summary",
+    className: "max-w-[320px]",
+    render: (r) =>
+      r.summary ? (
+        <span className="line-clamp-2 text-sm" title={r.summary}>
+          {r.summary}
+        </span>
+      ) : (
+        <span className="text-muted-foreground">—</span>
+      ),
+  },
   {
     key: "transcriptPath",
     label: "Transcript",
@@ -71,10 +97,10 @@ export function MeetingsTab({
       noun="Meeting"
       fieldSlots={{
         transcriptPath: (ctx) => (
-          <ProcessTranscriptButton
+          <TranscriptActionsPanel
             meetingId={ctx.recordId}
             transcriptPath={ctx.getValue("transcriptPath")}
-            onProcessed={(summary) => ctx.setValue("summary", summary)}
+            onSummaryProcessed={(summary) => ctx.setValue("summary", summary)}
           />
         ),
       }}

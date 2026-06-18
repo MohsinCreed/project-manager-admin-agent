@@ -5,7 +5,19 @@ import { fmtDate, truncate } from "../../format.ts";
 import type { ColumnSpec, FieldSpec } from "../../types.ts";
 
 const columns: ColumnSpec[] = [
-  { key: "description", label: "Description", render: (r) => truncate(r.description, 80) },
+  {
+    key: "description",
+    label: "Description",
+    className: "max-w-[320px]",
+    render: (r) =>
+      r.description ? (
+        <span className="line-clamp-2 text-sm" title={r.description}>
+          {r.description}
+        </span>
+      ) : (
+        <span className="text-muted-foreground">—</span>
+      ),
+  },
   {
     key: "status",
     label: "Status",
