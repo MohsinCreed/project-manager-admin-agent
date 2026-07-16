@@ -138,19 +138,24 @@ export function registerMeetings(app: FastifyInstance) {
 
       const itemIds = new Set(items.map((it) => it.id));
       const ucById = new Map(useCases.map((u) => [u.id, u]));
+      // updateMany (not update) so a match referencing an item that was
+      // deleted/recreated during the LLM call reports count 0 instead of
+      // throwing P2025. The where-clause re-scopes to this meeting's transcript
+      // items, so a hallucinated id can never touch an unrelated row.
       const updates = matches
         .filter((m) => itemIds.has(m.itemId))
         .map((m) => {
           const uc = m.useCaseId ? ucById.get(m.useCaseId) : undefined;
-          return prisma.item.update({
-            where: { id: m.itemId },
+          return prisma.item.updateMany({
+            where: { id: m.itemId, meetingId: id, meta: { path: ["source"], equals: "transcript" } },
             data: { matchedUseCase: uc ? formatUseCaseLabel(uc) : null },
           });
         });
-      await prisma.$transaction(updates);
+      const results = await prisma.$transaction(updates);
+      const itemsUpdated = results.reduce((n, r) => n + r.count, 0);
 
-      appendLog({ ...logBase(id, "match-usecases"), timestamp: new Date().toISOString(), success: true, durationMs: Date.now() - t0, itemCount: updates.length });
-      return { itemsUpdated: updates.length };
+      appendLog({ ...logBase(id, "match-usecases"), timestamp: new Date().toISOString(), success: true, durationMs: Date.now() - t0, itemCount: itemsUpdated });
+      return { itemsUpdated };
     } catch (err: any) {
       appendLog({ ...logBase(id, "match-usecases"), timestamp: new Date().toISOString(), success: false, durationMs: Date.now() - t0, error: err?.message });
       throw err;
@@ -193,7 +198,11 @@ export function registerMeetings(app: FastifyInstance) {
         else groups.set(label, [it]);
       }
 
-      const updates: ReturnType<typeof prisma.item.update>[] = [];
+      // updateMany (not update) so a match referencing an item that was
+      // deleted/recreated during the LLM call reports count 0 instead of
+      // throwing P2025. The where-clause re-scopes to this meeting's transcript
+      // items, so a hallucinated id can never touch an unrelated row.
+      const updates: ReturnType<typeof prisma.item.updateMany>[] = [];
       for (const [label, groupItems] of groups) {
         const doc = docByLabel.get(label);
         if (!doc || !doc.trim()) continue; // no capabilities doc → nothing to match against
@@ -208,17 +217,18 @@ export function registerMeetings(app: FastifyInstance) {
         for (const m of matches) {
           if (!groupIds.has(m.itemId)) continue;
           updates.push(
-            prisma.item.update({
-              where: { id: m.itemId },
+            prisma.item.updateMany({
+              where: { id: m.itemId, meetingId: id, meta: { path: ["source"], equals: "transcript" } },
               data: { matchedCapability: m.capabilityName ?? null },
             }),
           );
         }
       }
-      await prisma.$transaction(updates);
+      const results = await prisma.$transaction(updates);
+      const itemsUpdated = results.reduce((n, r) => n + r.count, 0);
 
-      appendLog({ ...logBase(id, "match-capabilities"), timestamp: new Date().toISOString(), success: true, durationMs: Date.now() - t0, itemCount: updates.length });
-      return { itemsUpdated: updates.length };
+      appendLog({ ...logBase(id, "match-capabilities"), timestamp: new Date().toISOString(), success: true, durationMs: Date.now() - t0, itemCount: itemsUpdated });
+      return { itemsUpdated };
     } catch (err: any) {
       appendLog({ ...logBase(id, "match-capabilities"), timestamp: new Date().toISOString(), success: false, durationMs: Date.now() - t0, error: err?.message });
       throw err;
