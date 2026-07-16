@@ -8,6 +8,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { z } from "zod";
 import { Agent, fetch as undiciFetch } from "undici";
+import type { TextPromptClient } from "langfuse";
 import { HttpError } from "./crud.ts";
 import { getLangfuse } from "./langfuse.ts";
 
@@ -128,7 +129,12 @@ function getProvider(): Provider {
 // promoted to `production` in Langfuse takes effect within ~60s with no
 // restart. No hardcoded fallback — a missing prompt (or absent Langfuse
 // client) is a hard error.
-async function getSystemPrompt(name: string): Promise<string> {
+//
+// Returns the whole TextPromptClient (not just `.prompt`) so callers can both
+// read the raw text (`.prompt`) and link it to the generation span
+// (`generation({ prompt })`), which is what associates a run with its prompt
+// version in the Langfuse UI.
+async function getSystemPrompt(name: string): Promise<TextPromptClient> {
   const lf = getLangfuse();
   if (!lf) {
     throw new HttpError(
@@ -138,7 +144,7 @@ async function getSystemPrompt(name: string): Promise<string> {
   }
   try {
     const prompt = await lf.getPrompt(name); // TextPromptClient; SDK-cached (60s TTL)
-    return prompt.prompt; // raw system-prompt text (no {{variables}} today)
+    return prompt; // .prompt is the raw system-prompt text (no {{variables}} today)
   } catch (err) {
     if (err instanceof HttpError) throw err;
     throw new HttpError(
@@ -154,6 +160,7 @@ async function callClaude<T>(
   userMessage: string,
   name = "llm-call",
   context?: LangfuseContext,
+  prompt?: TextPromptClient,
 ): Promise<T> {
   if (!process.env.ANTHROPIC_API_KEY) {
     throw new HttpError(500, "ANTHROPIC_API_KEY is not configured");
@@ -165,6 +172,7 @@ async function callClaude<T>(
   const generation = trace?.generation({
     name,
     model: MODEL,
+    prompt, // links this generation to its Langfuse prompt version
     input: [
       { role: "system", content: systemPrompt },
       { role: "user", content: userMessage },
@@ -216,6 +224,7 @@ async function callOllama<T>(
   userMessage: string,
   name = "llm-call",
   context?: LangfuseContext,
+  prompt?: TextPromptClient,
 ): Promise<T> {
   const baseUrl = (process.env.OLLAMA_BASE_URL ?? "http://localhost:11434").replace(/\/+$/, "");
   const model = process.env.OLLAMA_MODEL;
@@ -237,6 +246,7 @@ async function callOllama<T>(
   const generation = trace?.generation({
     name,
     model,
+    prompt, // links this generation to its Langfuse prompt version
     input: [
       { role: "system", content: systemPrompt },
       { role: "user", content: userMessage },
@@ -340,11 +350,11 @@ async function callOllama<T>(
   return result.data;
 }
 
-async function call<T>(schema: z.ZodType<T>, systemPrompt: string, userMessage: string, name = "llm-call", context?: LangfuseContext): Promise<T> {
+async function call<T>(schema: z.ZodType<T>, prompt: TextPromptClient, userMessage: string, name = "llm-call", context?: LangfuseContext): Promise<T> {
   const provider = getProvider();
   return provider === "claude"
-    ? callClaude(schema, systemPrompt, userMessage, name, context)
-    : callOllama(schema, systemPrompt, userMessage, name, context);
+    ? callClaude(schema, prompt.prompt, userMessage, name, context, prompt)
+    : callOllama(schema, prompt.prompt, userMessage, name, context, prompt);
 }
 
 // ---------- Public API ----------
