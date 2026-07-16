@@ -28,8 +28,19 @@ export function TranscriptActionsPanel({ meetingId, transcriptPath, onSummaryPro
     setBusy(true);
     try {
       const res = await fetch(`/api/meetings/${meetingId}/process/${endpoint}`, { method: "POST" });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error ?? data.message ?? res.statusText);
+      // Parse defensively: a dropped/empty response must not surface as
+      // "Unexpected end of JSON input".
+      const text = await res.text();
+      let data: any = null;
+      try {
+        data = text ? JSON.parse(text) : null;
+      } catch {
+        // Non-JSON body (e.g. proxy/HTML error page) — leave data null.
+      }
+      if (!res.ok) {
+        throw new Error(data?.error ?? data?.message ?? `Request failed (${res.status} ${res.statusText})`);
+      }
+      if (!data) throw new Error("Empty response from server — the step may still be running.");
       onSuccess(data);
     } catch (err: any) {
       toast.error(err?.message ?? "Processing failed");

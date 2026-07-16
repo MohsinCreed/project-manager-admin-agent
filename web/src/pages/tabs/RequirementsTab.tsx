@@ -82,11 +82,19 @@ export function RequirementsTab({
   onChanged?: () => void;
 }) {
   const meetings = useResourceList<any>("/meetings", { customerId });
+  const useCases = useResourceList<any>("/usecases");
 
   const meetingOptions = (meetings.data ?? []).map((m: any) => ({
     value: m.id,
     label: fmtDateTime(m.occurredAt),
   }));
+
+  // Same label format the match pipeline writes to Item.matchedUseCase
+  // (server: formatUseCaseLabel) so manual picks stay consistent with AI matches.
+  const useCaseOptions = (useCases.data ?? []).map((u: any) => {
+    const label = u.useCaseNumber ? `${u.useCaseNumber} - ${u.name}` : u.name;
+    return { value: label, label };
+  });
 
   const fields: FieldSpec[] = [
     { name: "name", label: "Title", type: "text", placeholder: "Concise requirement title" },
@@ -103,7 +111,7 @@ export function RequirementsTab({
     { name: "jiraKey", label: "Jira key", type: "text" },
     { name: "rawText", label: "Source text", type: "textarea", required: true, placeholder: "Exact excerpt from transcript where this was discussed" },
     { name: "interpretedText", label: "Interpreted text", type: "textarea", placeholder: "Plain-English summary of what the customer wants" },
-    { name: "matchedUseCase", label: "Matched use case", type: "text", placeholder: "e.g. UC1 - Pre-Checks" },
+    { name: "matchedUseCase", label: "Matched use case", type: "select", options: useCaseOptions },
     { name: "matchedCapability", label: "Matched capability", type: "text", placeholder: "e.g. Permit Check" },
     { name: "meetingId", label: "From meeting", type: "select", options: meetingOptions },
   ];

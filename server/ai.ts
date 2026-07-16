@@ -110,18 +110,6 @@ function capabilityMatchUserPrompt(capabilitiesDoc: string, requirements: MatchR
   return `## Capabilities document\n\n${capabilitiesDoc.trim() || "(empty)"}\n\n## Requirements to match\n${reqLines || "(none)"}`;
 }
 
-// Inline fallback prompts used when the match prompt is absent from Langfuse
-// (a placeholder is also seeded in Langfuse; see getSystemPromptOrDefault).
-const MATCH_USECASES_FALLBACK = `You match customer requirements to the most relevant use case.
-You are given a list of use cases (each with an id, name, and summary) and a list of requirements (each with an itemId).
-For every requirement, pick the single best-matching use case based on its summary, or use null when no use case is a good fit.
-Return { "matches": [{ "itemId": "<id>", "useCaseId": "<use case id or null>" }] } with exactly one entry per requirement itemId. Only use ids that appear in the use case list.`;
-
-const MATCH_CAPABILITIES_FALLBACK = `You match customer requirements to the most relevant capability described in a use case's capabilities document.
-You are given the capabilities document (markdown) and a list of requirements (each with an itemId).
-For every requirement, return the name of the single most relevant capability found in the document, or null when none is a good fit.
-Return { "matches": [{ "itemId": "<id>", "capabilityName": "<capability name or null>" }] } with exactly one entry per requirement itemId. Capability names must come from the document.`;
-
 // ---------- Provider dispatch ----------
 
 type Provider = "claude" | "ollama";
@@ -157,26 +145,6 @@ async function getSystemPrompt(name: string): Promise<string> {
       500,
       `Prompt ${name} not found in Langfuse. Ensure it is created before running extractions.`,
     );
-  }
-}
-
-// Soft variant for the match prompts: never hard-fails. With no Langfuse client
-// it just returns the inline fallback; if the prompt is missing in Langfuse it
-// seeds a placeholder (best-effort) from the fallback and uses the fallback for
-// this run, so the step still succeeds and the prompt becomes editable in the UI.
-async function getSystemPromptOrDefault(name: string, fallback: string): Promise<string> {
-  const lf = getLangfuse();
-  if (!lf) return fallback;
-  try {
-    const prompt = await lf.getPrompt(name);
-    return prompt.prompt;
-  } catch {
-    try {
-      await lf.createPrompt({ name, type: "text", prompt: fallback, labels: ["production"] });
-    } catch {
-      // Placeholder seeding is best-effort; never block the extraction.
-    }
-    return fallback;
   }
 }
 
@@ -400,7 +368,7 @@ export async function matchUseCases(
   requirements: MatchRequirement[],
   context?: LangfuseContext,
 ): Promise<UseCaseMatchResult> {
-  const system = await getSystemPromptOrDefault("match-usecases", MATCH_USECASES_FALLBACK);
+  const system = await getSystemPrompt("match-usecases");
   return call(
     useCaseMatchSchema,
     system,
@@ -415,7 +383,7 @@ export async function matchCapabilities(
   requirements: MatchRequirement[],
   context?: LangfuseContext,
 ): Promise<CapabilityMatchResult> {
-  const system = await getSystemPromptOrDefault("match-capabilities", MATCH_CAPABILITIES_FALLBACK);
+  const system = await getSystemPrompt("match-capabilities");
   return call(
     capabilityMatchSchema,
     system,
