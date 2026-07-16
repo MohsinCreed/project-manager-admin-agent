@@ -35,6 +35,9 @@ web/.vite/
 # Claude Code agent worktrees (isolated checkouts created by subagents)
 .claude/worktrees/
 
+# Personal notes (not part of the project)
+Personal Notes.txt
+
 # OS / editor
 .DS_Store
 Thumbs.db
