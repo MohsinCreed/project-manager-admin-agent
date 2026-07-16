@@ -78,11 +78,12 @@ export function registerMeetings(app: FastifyInstance) {
     try {
       const result = await extractRequirements(transcript, meeting.attendees, { sessionId: id, userId: meeting.customerId });
 
-      await prisma.$transaction([
-        prisma.item.deleteMany({
-          where: { meetingId: id, meta: { path: ["source"], equals: "transcript" } },
-        }),
-        ...result.requirements.map((r) =>
+      // Extraction is purely additive: it appends the newly-extracted items and
+      // never deletes prior ones (transcript-sourced or hand-added). Re-running
+      // therefore accumulates; duplicates are pruned manually via the UI's
+      // multi-select delete.
+      await prisma.$transaction(
+        result.requirements.map((r) =>
           prisma.item.create({
             data: {
               meetingId: id,
@@ -100,7 +101,7 @@ export function registerMeetings(app: FastifyInstance) {
             },
           }),
         ),
-      ]);
+      );
 
       appendLog({ ...logBase(id, "requirements"), timestamp: new Date().toISOString(), success: true, durationMs: Date.now() - t0, itemCount: result.requirements.length });
       return { itemsCreated: result.requirements.length };

@@ -104,3 +104,29 @@ export function useDeleteResource(apiPath: string, noun = "Record") {
     onSettled: () => qc.invalidateQueries({ queryKey: [apiPath] }),
   });
 }
+
+/** Delete many records at once. The client loops `api.remove` (no bulk endpoint);
+ *  removals are optimistic across every cached list and reported with one toast. */
+export function useBulkDeleteResource(apiPath: string, noun = "Record") {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (ids: string[]) =>
+      Promise.all(ids.map((id) => api.remove(apiPath, id))),
+    onMutate: async (ids: string[]) => {
+      await qc.cancelQueries({ queryKey: [apiPath] });
+      const ctx = snapshot(qc, apiPath);
+      const idSet = new Set(ids);
+      qc.setQueriesData({ queryKey: [apiPath] }, (old: any) =>
+        Array.isArray(old) ? old.filter((r) => !idSet.has(r?.id)) : old,
+      );
+      return ctx;
+    },
+    onError: (e: any, _ids, ctx) => {
+      rollback(qc, ctx);
+      toast.error(e?.message ?? "Delete failed");
+    },
+    onSuccess: (_data, ids) =>
+      toast.success(`${ids.length} ${noun.toLowerCase()}${ids.length === 1 ? "" : "s"} deleted`),
+    onSettled: () => qc.invalidateQueries({ queryKey: [apiPath] }),
+  });
+}

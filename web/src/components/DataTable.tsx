@@ -3,7 +3,7 @@
 // ColumnSpec[]; this component derives the TanStack column defs from them and
 // adds a sticky header, client pagination, a row-actions menu, and empty/
 // loading states.
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   flexRender,
@@ -14,6 +14,7 @@ import {
   useReactTable,
   type ColumnDef,
   type ColumnFiltersState,
+  type RowSelectionState,
   type SortingState,
 } from "@tanstack/react-table";
 import {
@@ -23,8 +24,10 @@ import {
   ChevronLeft,
   ChevronRight,
   MoreHorizontal,
+  Trash2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import {
   DropdownMenu,
@@ -65,6 +68,8 @@ interface Props {
   onDelete: (row: any) => void;
   /** Persist a single inline-edited cell. */
   onInlineSave?: (row: any, field: string, value: string) => void;
+  /** When set, enables row checkboxes + a "delete selected" toolbar. */
+  onBulkDelete?: (rows: any[]) => void;
   /** Link wrapper for the first column. */
   linkTo?: (row: any) => string;
   emptyState?: React.ReactNode;
@@ -82,11 +87,15 @@ export function DataTable({
   onEdit,
   onDelete,
   onInlineSave,
+  onBulkDelete,
   linkTo,
   emptyState,
 }: Props) {
   const [sorting, setSorting] = useState<SortingState>([]);
   const [columnFilters, setColumnFilters] = useState<ColumnFiltersState>([]);
+  const [rowSelection, setRowSelection] = useState<RowSelectionState>({});
+
+  const selectable = !!onBulkDelete;
 
   const tableColumns = useMemo<ColumnDef<any>[]>(() => {
     const defs: ColumnDef<any>[] = columns.map((spec, i) => ({
@@ -157,6 +166,35 @@ export function DataTable({
       },
     }));
 
+    if (selectable) {
+      defs.unshift({
+        id: "__select",
+        enableSorting: false,
+        header: ({ table }) => (
+          <Checkbox
+            checked={
+              table.getIsAllPageRowsSelected()
+                ? true
+                : table.getIsSomePageRowsSelected()
+                  ? "indeterminate"
+                  : false
+            }
+            onCheckedChange={(v) => table.toggleAllPageRowsSelected(!!v)}
+            aria-label="Select all rows on this page"
+          />
+        ),
+        cell: ({ row }) => (
+          <div onClick={(e) => e.stopPropagation()}>
+            <Checkbox
+              checked={row.getIsSelected()}
+              onCheckedChange={(v) => row.toggleSelected(!!v)}
+              aria-label="Select row"
+            />
+          </div>
+        ),
+      });
+    }
+
     defs.push({
       id: "__actions",
       header: "",
@@ -189,12 +227,15 @@ export function DataTable({
       ),
     });
     return defs;
-  }, [columns, linkTo, onEdit, onDelete, onInlineSave]);
+  }, [columns, linkTo, onEdit, onDelete, onInlineSave, selectable]);
 
   const table = useReactTable({
     data: rows,
     columns: tableColumns,
-    state: { sorting, columnFilters },
+    state: { sorting, columnFilters, rowSelection },
+    enableRowSelection: selectable,
+    getRowId: (row) => row.id,
+    onRowSelectionChange: setRowSelection,
     onSortingChange: setSorting,
     onColumnFiltersChange: setColumnFilters,
     getCoreRowModel: getCoreRowModel(),
@@ -203,6 +244,26 @@ export function DataTable({
     getPaginationRowModel: getPaginationRowModel(),
     initialState: { pagination: { pageSize: 25 } },
   });
+
+  // Drop selections whose rows no longer exist (e.g. after a bulk delete
+  // refetch) so the toolbar count can't reference stale ids.
+  useEffect(() => {
+    if (!selectable) return;
+    const ids = new Set(rows.map((r) => r.id));
+    setRowSelection((prev) => {
+      const next: RowSelectionState = {};
+      let changed = false;
+      for (const key of Object.keys(prev)) {
+        if (ids.has(key)) next[key] = prev[key];
+        else changed = true;
+      }
+      return changed ? next : prev;
+    });
+  }, [rows, selectable]);
+
+  const selectedRows = selectable
+    ? table.getSelectedRowModel().rows.map((r) => r.original)
+    : [];
 
   const filterable = columns.filter((c) => c.filter);
   const hasFilters = filterable.length > 0;
@@ -226,6 +287,31 @@ export function DataTable({
 
   return (
     <div className="space-y-3">
+      {selectable && selectedRows.length > 0 && (
+        <div className="flex items-center justify-between gap-3 rounded-lg border bg-muted/40 px-3 py-2">
+          <span className="text-sm text-muted-foreground">
+            {selectedRows.length} selected
+          </span>
+          <div className="flex items-center gap-2">
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => table.resetRowSelection()}
+            >
+              Clear
+            </Button>
+            <Button
+              variant="destructive"
+              size="sm"
+              onClick={() => onBulkDelete!(selectedRows)}
+            >
+              <Trash2 className="size-4" />
+              Delete selected
+            </Button>
+          </div>
+        </div>
+      )}
+
       {hasFilters && (
         <div className="flex flex-wrap items-end gap-3">
           {filterable.map((spec) => {

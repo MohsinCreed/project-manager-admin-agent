@@ -16,6 +16,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import {
+  useBulkDeleteResource,
   useCreateResource,
   useDeleteResource,
   useResourceList,
@@ -66,6 +67,7 @@ export function ResourceManager({
   const singular = noun ?? title.replace(/s$/, "");
   const [editing, setEditing] = useState<any | "new" | null>(null);
   const [deleting, setDeleting] = useState<any | null>(null);
+  const [bulkDeleting, setBulkDeleting] = useState<any[] | null>(null);
 
   const list = useResourceList(apiPath, scope);
   const rows = list.data ?? [];
@@ -73,6 +75,7 @@ export function ResourceManager({
   const createMut = useCreateResource(apiPath, singular);
   const updateMut = useUpdateResource(apiPath, singular);
   const deleteMut = useDeleteResource(apiPath, singular);
+  const bulkDeleteMut = useBulkDeleteResource(apiPath, singular);
 
   const formOpen = editing !== null;
 
@@ -102,6 +105,15 @@ export function ResourceManager({
     if (!deleting) return;
     deleteMut.mutate(deleting.id, { onSuccess: () => onChanged?.() });
     setDeleting(null);
+  };
+
+  const confirmBulkDelete = () => {
+    if (!bulkDeleting?.length) return;
+    bulkDeleteMut.mutate(
+      bulkDeleting.map((r) => r.id),
+      { onSuccess: () => onChanged?.() },
+    );
+    setBulkDeleting(null);
   };
 
   const emptyState = (
@@ -146,6 +158,7 @@ export function ResourceManager({
           linkTo={linkTo}
           onEdit={(r) => setEditing(r)}
           onDelete={(r) => setDeleting(r)}
+          onBulkDelete={(rs) => setBulkDeleting(rs)}
           onInlineSave={inlineSave}
           emptyState={emptyState}
         />
@@ -178,6 +191,35 @@ export function ResourceManager({
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction
               onClick={confirmDelete}
+              className="bg-destructive text-white hover:bg-destructive/90"
+            >
+              Delete
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog
+        open={bulkDeleting !== null}
+        onOpenChange={(o) => !o && setBulkDeleting(null)}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              Delete {bulkDeleting?.length ?? 0}{" "}
+              {(bulkDeleting?.length ?? 0) === 1
+                ? singular.toLowerCase()
+                : `${singular.toLowerCase()}s`}
+              ?
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              This action cannot be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={confirmBulkDelete}
               className="bg-destructive text-white hover:bg-destructive/90"
             >
               Delete
