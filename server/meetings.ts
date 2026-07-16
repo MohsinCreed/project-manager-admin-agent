@@ -1,8 +1,10 @@
-// Three independent transcript processing endpoints — each can be triggered
+// Independent transcript processing endpoints — each can be triggered
 // separately from the UI so operators can re-run individual steps.
-//   POST /api/meetings/:id/process/summary           → extracts and saves meeting summary
-//   POST /api/meetings/:id/process/requirements      → extracts requirements
-//   POST /api/meetings/:id/process/business-processes → creates/updates BusinessProcess records
+//   POST /api/meetings/:id/process/summary                        → extracts and saves meeting summary
+//   POST /api/meetings/:id/process/requirements/extract           → extracts requirements
+//   POST /api/meetings/:id/process/requirements/match-usecases    → matches items to a use case
+//   POST /api/meetings/:id/process/requirements/match-capabilities → matches items to a capability
+//   POST /api/meetings/:id/process/business-processes             → updates the business-process doc
 import { readFile } from "node:fs/promises";
 import type { FastifyInstance } from "fastify";
 import { prisma } from "./db.ts";
@@ -11,10 +13,18 @@ import { resolveInsideUploads } from "./uploads.ts";
 import {
   extractSummary,
   extractRequirements,
+  matchUseCases,
+  matchCapabilities,
   extractBusinessProcesses,
   formatSummary,
+  type MatchRequirement,
 } from "./ai.ts";
 import { appendLog, type AiLogEntry } from "./ai-log.ts";
+
+// Formats the display string stored on Item.matchedUseCase, e.g. "UC1 - Pre-Checks".
+function formatUseCaseLabel(u: { useCaseNumber: string | null; name: string }): string {
+  return u.useCaseNumber ? `${u.useCaseNumber} - ${u.name}` : u.name;
+}
 
 function logBase(meetingId: string, step: AiLogEntry["step"]): Pick<AiLogEntry, "meetingId" | "step" | "provider" | "model"> {
   return {
@@ -60,8 +70,8 @@ export function registerMeetings(app: FastifyInstance) {
     }
   });
 
-  // ── Requirements ─────────────────────────────────────────────────────────
-  app.post("/api/meetings/:id/process/requirements", async (req) => {
+  // ── Requirements · Step 1: extract ─────────────────────────────────────────
+  app.post("/api/meetings/:id/process/requirements/extract", async (req) => {
     const { id } = req.params as { id: string };
     const { meeting, transcript } = await loadMeetingAndTranscript(id);
     const t0 = Date.now();
@@ -81,9 +91,11 @@ export function registerMeetings(app: FastifyInstance) {
               name: r.name,
               rawText: r.sourceText,
               interpretedText: r.description,
-              classification: "standard",
+              classification: r.classification,
               status: "open",
-              priority: "medium",
+              priority: r.priority,
+              matchedUseCase: null,
+              matchedCapability: null,
               meta: { source: "transcript" },
             },
           }),
@@ -91,11 +103,124 @@ export function registerMeetings(app: FastifyInstance) {
       ]);
 
       appendLog({ ...logBase(id, "requirements"), timestamp: new Date().toISOString(), success: true, durationMs: Date.now() - t0, itemCount: result.requirements.length });
-      return {
-        itemsCreated: result.requirements.length,
-      };
+      return { itemsCreated: result.requirements.length };
     } catch (err: any) {
       appendLog({ ...logBase(id, "requirements"), timestamp: new Date().toISOString(), success: false, durationMs: Date.now() - t0, error: err?.message });
+      throw err;
+    }
+  });
+
+  // ── Requirements · Step 2: match use cases ─────────────────────────────────
+  app.post("/api/meetings/:id/process/requirements/match-usecases", async (req) => {
+    const { id } = req.params as { id: string };
+    const meeting = await prisma.meeting.findUnique({ where: { id } });
+    if (!meeting) throw new HttpError(404, "Meeting not found");
+    const t0 = Date.now();
+    try {
+      const items = await prisma.item.findMany({
+        where: { meetingId: id, meta: { path: ["source"], equals: "transcript" } },
+      });
+      const useCases = await prisma.useCase.findMany({
+        select: { id: true, useCaseNumber: true, name: true, summary: true },
+      });
+      if (items.length === 0 || useCases.length === 0) {
+        appendLog({ ...logBase(id, "match-usecases"), timestamp: new Date().toISOString(), success: true, durationMs: Date.now() - t0, itemCount: 0 });
+        return { itemsUpdated: 0 };
+      }
+
+      const requirements: MatchRequirement[] = items.map((it) => ({
+        id: it.id,
+        name: it.name,
+        rawText: it.rawText,
+        interpretedText: it.interpretedText,
+      }));
+      const { matches } = await matchUseCases(useCases, requirements, { sessionId: id, userId: meeting.customerId });
+
+      const itemIds = new Set(items.map((it) => it.id));
+      const ucById = new Map(useCases.map((u) => [u.id, u]));
+      const updates = matches
+        .filter((m) => itemIds.has(m.itemId))
+        .map((m) => {
+          const uc = m.useCaseId ? ucById.get(m.useCaseId) : undefined;
+          return prisma.item.update({
+            where: { id: m.itemId },
+            data: { matchedUseCase: uc ? formatUseCaseLabel(uc) : null },
+          });
+        });
+      await prisma.$transaction(updates);
+
+      appendLog({ ...logBase(id, "match-usecases"), timestamp: new Date().toISOString(), success: true, durationMs: Date.now() - t0, itemCount: updates.length });
+      return { itemsUpdated: updates.length };
+    } catch (err: any) {
+      appendLog({ ...logBase(id, "match-usecases"), timestamp: new Date().toISOString(), success: false, durationMs: Date.now() - t0, error: err?.message });
+      throw err;
+    }
+  });
+
+  // ── Requirements · Step 3: match capabilities ──────────────────────────────
+  app.post("/api/meetings/:id/process/requirements/match-capabilities", async (req) => {
+    const { id } = req.params as { id: string };
+    const meeting = await prisma.meeting.findUnique({ where: { id } });
+    if (!meeting) throw new HttpError(404, "Meeting not found");
+    const t0 = Date.now();
+    try {
+      const items = await prisma.item.findMany({
+        where: {
+          meetingId: id,
+          meta: { path: ["source"], equals: "transcript" },
+          matchedUseCase: { not: null },
+        },
+      });
+      if (items.length === 0) {
+        appendLog({ ...logBase(id, "match-capabilities"), timestamp: new Date().toISOString(), success: true, durationMs: Date.now() - t0, itemCount: 0 });
+        return { itemsUpdated: 0 };
+      }
+
+      // Map the stored display string back to its use case's capabilities doc.
+      const useCases = await prisma.useCase.findMany({
+        select: { useCaseNumber: true, name: true, capabilitiesDoc: true },
+      });
+      const docByLabel = new Map(
+        useCases.map((u) => [formatUseCaseLabel(u), u.capabilitiesDoc ?? ""]),
+      );
+
+      // Group items by their matched use case label.
+      const groups = new Map<string, typeof items>();
+      for (const it of items) {
+        const label = it.matchedUseCase as string;
+        const bucket = groups.get(label);
+        if (bucket) bucket.push(it);
+        else groups.set(label, [it]);
+      }
+
+      const updates: ReturnType<typeof prisma.item.update>[] = [];
+      for (const [label, groupItems] of groups) {
+        const doc = docByLabel.get(label);
+        if (!doc || !doc.trim()) continue; // no capabilities doc → nothing to match against
+        const requirements: MatchRequirement[] = groupItems.map((it) => ({
+          id: it.id,
+          name: it.name,
+          rawText: it.rawText,
+          interpretedText: it.interpretedText,
+        }));
+        const { matches } = await matchCapabilities(doc, requirements, { sessionId: id, userId: meeting.customerId });
+        const groupIds = new Set(groupItems.map((it) => it.id));
+        for (const m of matches) {
+          if (!groupIds.has(m.itemId)) continue;
+          updates.push(
+            prisma.item.update({
+              where: { id: m.itemId },
+              data: { matchedCapability: m.capabilityName ?? null },
+            }),
+          );
+        }
+      }
+      await prisma.$transaction(updates);
+
+      appendLog({ ...logBase(id, "match-capabilities"), timestamp: new Date().toISOString(), success: true, durationMs: Date.now() - t0, itemCount: updates.length });
+      return { itemsUpdated: updates.length };
+    } catch (err: any) {
+      appendLog({ ...logBase(id, "match-capabilities"), timestamp: new Date().toISOString(), success: false, durationMs: Date.now() - t0, error: err?.message });
       throw err;
     }
   });

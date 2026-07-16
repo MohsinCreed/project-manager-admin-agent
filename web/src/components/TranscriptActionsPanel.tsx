@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Loader2, FileText, ListChecks, Building2 } from "lucide-react";
+import { Loader2, FileText, ListChecks, Link2, Boxes, Building2 } from "lucide-react";
 import { toast } from "sonner";
 import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
@@ -13,6 +13,8 @@ interface Props {
 export function TranscriptActionsPanel({ meetingId, transcriptPath, onSummaryProcessed }: Props) {
   const [summaryBusy, setSummaryBusy] = useState(false);
   const [reqBusy, setReqBusy] = useState(false);
+  const [matchUcBusy, setMatchUcBusy] = useState(false);
+  const [matchCapBusy, setMatchCapBusy] = useState(false);
   const [bpBusy, setBpBusy] = useState(false);
   const qc = useQueryClient();
 
@@ -44,9 +46,21 @@ export function TranscriptActionsPanel({ meetingId, transcriptPath, onSummaryPro
     });
 
   const handleRequirements = () =>
-    runStep("requirements", setReqBusy, (data) => {
+    runStep("requirements/extract", setReqBusy, (data) => {
       qc.invalidateQueries({ queryKey: ["/items"] });
       toast.success(`${data.itemsCreated} requirement(s) extracted`);
+    });
+
+  const handleMatchUseCases = () =>
+    runStep("requirements/match-usecases", setMatchUcBusy, (data) => {
+      qc.invalidateQueries({ queryKey: ["/items"] });
+      toast.success(`${data.itemsUpdated} matched to use cases`);
+    });
+
+  const handleMatchCapabilities = () =>
+    runStep("requirements/match-capabilities", setMatchCapBusy, (data) => {
+      qc.invalidateQueries({ queryKey: ["/items"] });
+      toast.success(`${data.itemsUpdated} matched to capabilities`);
     });
 
   const handleBusinessProcesses = () =>
@@ -64,6 +78,14 @@ export function TranscriptActionsPanel({ meetingId, transcriptPath, onSummaryPro
       <Button type="button" variant="outline" size="sm" onClick={handleRequirements} disabled={reqBusy}>
         {reqBusy ? <Loader2 className="size-4 animate-spin" /> : <ListChecks className="size-4" />}
         {reqBusy ? "Extracting…" : "Extract Requirements"}
+      </Button>
+      <Button type="button" variant="outline" size="sm" onClick={handleMatchUseCases} disabled={matchUcBusy}>
+        {matchUcBusy ? <Loader2 className="size-4 animate-spin" /> : <Link2 className="size-4" />}
+        {matchUcBusy ? "Matching…" : "Match Use Cases"}
+      </Button>
+      <Button type="button" variant="outline" size="sm" onClick={handleMatchCapabilities} disabled={matchCapBusy}>
+        {matchCapBusy ? <Loader2 className="size-4 animate-spin" /> : <Boxes className="size-4" />}
+        {matchCapBusy ? "Matching…" : "Match Capabilities"}
       </Button>
       <Button type="button" variant="outline" size="sm" onClick={handleBusinessProcesses} disabled={bpBusy}>
         {bpBusy ? <Loader2 className="size-4 animate-spin" /> : <Building2 className="size-4" />}

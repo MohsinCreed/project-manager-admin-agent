@@ -45,6 +45,32 @@ const columns: ColumnSpec[] = [
     badge: "priority",
     editable: { type: "select", options: toOptions(PRIORITY) },
   },
+  {
+    key: "matchedUseCase",
+    label: "Use case",
+    className: "max-w-[180px]",
+    render: (r) =>
+      r.matchedUseCase ? (
+        <span className="line-clamp-2 text-sm" title={r.matchedUseCase}>
+          {r.matchedUseCase}
+        </span>
+      ) : (
+        <span className="text-muted-foreground">—</span>
+      ),
+  },
+  {
+    key: "matchedCapability",
+    label: "Capability",
+    className: "max-w-[180px]",
+    render: (r) =>
+      r.matchedCapability ? (
+        <span className="line-clamp-2 text-sm" title={r.matchedCapability}>
+          {r.matchedCapability}
+        </span>
+      ) : (
+        <span className="text-muted-foreground">—</span>
+      ),
+  },
   { key: "jiraKey", label: "Jira" },
 ];
 
@@ -77,6 +103,8 @@ export function RequirementsTab({
     { name: "jiraKey", label: "Jira key", type: "text" },
     { name: "rawText", label: "Source text", type: "textarea", required: true, placeholder: "Exact excerpt from transcript where this was discussed" },
     { name: "interpretedText", label: "Interpreted text", type: "textarea", placeholder: "Plain-English summary of what the customer wants" },
+    { name: "matchedUseCase", label: "Matched use case", type: "text", placeholder: "e.g. UC1 - Pre-Checks" },
+    { name: "matchedCapability", label: "Matched capability", type: "text", placeholder: "e.g. Permit Check" },
     { name: "meetingId", label: "From meeting", type: "select", options: meetingOptions },
   ];
 

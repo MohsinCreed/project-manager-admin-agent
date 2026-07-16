@@ -59,6 +59,8 @@ export const resources: ResourceConfig[] = [
       "status",
       "priority",
       "jiraKey",
+      "matchedUseCase",
+      "matchedCapability",
       "meta",
     ],
     updateFields: [
@@ -72,11 +74,13 @@ export const resources: ResourceConfig[] = [
       "status",
       "priority",
       "jiraKey",
+      "matchedUseCase",
+      "matchedCapability",
       "meta",
     ],
     listFilters: ["customerId", "type", "classification"],
     jsonFields: ["meta"],
-    nullableFields: ["meetingId", "name", "interpretedText", "jiraKey"],
+    nullableFields: ["meetingId", "name", "interpretedText", "jiraKey", "matchedUseCase", "matchedCapability"],
     orderBy: { createdAt: "desc" },
   },
   {

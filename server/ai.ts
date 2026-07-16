@@ -33,9 +33,43 @@ const requirementSchema = z.object({
   name: z.string(),
   sourceText: z.string(),
   description: z.string(),
+  classification: z.enum(["standard", "config", "custom", "roadmap", "out_of_scope"]),
+  priority: z.enum(["low", "medium", "high"]),
 });
 const requirementsSchema = z.object({ requirements: z.array(requirementSchema) });
 export type RequirementsResult = z.infer<typeof requirementsSchema>;
+
+// ---------- Match: use cases ----------
+
+const useCaseMatchSchema = z.object({
+  matches: z.array(
+    z.object({ itemId: z.string(), useCaseId: z.string().nullable() }),
+  ),
+});
+export type UseCaseMatchResult = z.infer<typeof useCaseMatchSchema>;
+
+// ---------- Match: capabilities ----------
+
+const capabilityMatchSchema = z.object({
+  matches: z.array(
+    z.object({ itemId: z.string(), capabilityName: z.string().nullable() }),
+  ),
+});
+export type CapabilityMatchResult = z.infer<typeof capabilityMatchSchema>;
+
+// Inputs the match functions receive from the endpoints.
+export type MatchRequirement = {
+  id: string;
+  name: string | null;
+  rawText: string;
+  interpretedText: string | null;
+};
+export type MatchUseCase = {
+  id: string;
+  useCaseNumber: string | null;
+  name: string;
+  summary: string | null;
+};
 
 // ---------- Business processes ----------
 
@@ -55,6 +89,38 @@ function bpUserPrompt(transcript: string, existingDoc: string, attendees: string
     : "## Existing documentation\n\n(none yet — this is the first meeting)";
   return `Attendees: ${attendeeList}\n\n${existingSection}\n\n## New meeting transcript\n\n${transcript}`;
 }
+
+function useCaseMatchUserPrompt(useCases: MatchUseCase[], requirements: MatchRequirement[]): string {
+  const ucLines = useCases
+    .map((u) => {
+      const num = u.useCaseNumber ? `${u.useCaseNumber} — ` : "";
+      return `- id: ${u.id}\n  name: ${num}${u.name}\n  summary: ${u.summary?.trim() || "(no summary)"}`;
+    })
+    .join("\n");
+  const reqLines = requirements
+    .map((r) => `- itemId: ${r.id}\n  name: ${r.name ?? "(untitled)"}\n  rawText: ${r.rawText}\n  interpreted: ${r.interpretedText ?? "(none)"}`)
+    .join("\n");
+  return `## Use cases\n${ucLines || "(none)"}\n\n## Requirements to match\n${reqLines || "(none)"}`;
+}
+
+function capabilityMatchUserPrompt(capabilitiesDoc: string, requirements: MatchRequirement[]): string {
+  const reqLines = requirements
+    .map((r) => `- itemId: ${r.id}\n  name: ${r.name ?? "(untitled)"}\n  rawText: ${r.rawText}\n  interpreted: ${r.interpretedText ?? "(none)"}`)
+    .join("\n");
+  return `## Capabilities document\n\n${capabilitiesDoc.trim() || "(empty)"}\n\n## Requirements to match\n${reqLines || "(none)"}`;
+}
+
+// Inline fallback prompts used when the match prompt is absent from Langfuse
+// (a placeholder is also seeded in Langfuse; see getSystemPromptOrDefault).
+const MATCH_USECASES_FALLBACK = `You match customer requirements to the most relevant use case.
+You are given a list of use cases (each with an id, name, and summary) and a list of requirements (each with an itemId).
+For every requirement, pick the single best-matching use case based on its summary, or use null when no use case is a good fit.
+Return { "matches": [{ "itemId": "<id>", "useCaseId": "<use case id or null>" }] } with exactly one entry per requirement itemId. Only use ids that appear in the use case list.`;
+
+const MATCH_CAPABILITIES_FALLBACK = `You match customer requirements to the most relevant capability described in a use case's capabilities document.
+You are given the capabilities document (markdown) and a list of requirements (each with an itemId).
+For every requirement, return the name of the single most relevant capability found in the document, or null when none is a good fit.
+Return { "matches": [{ "itemId": "<id>", "capabilityName": "<capability name or null>" }] } with exactly one entry per requirement itemId. Capability names must come from the document.`;
 
 // ---------- Provider dispatch ----------
 
@@ -91,6 +157,26 @@ async function getSystemPrompt(name: string): Promise<string> {
       500,
       `Prompt ${name} not found in Langfuse. Ensure it is created before running extractions.`,
     );
+  }
+}
+
+// Soft variant for the match prompts: never hard-fails. With no Langfuse client
+// it just returns the inline fallback; if the prompt is missing in Langfuse it
+// seeds a placeholder (best-effort) from the fallback and uses the fallback for
+// this run, so the step still succeeds and the prompt becomes editable in the UI.
+async function getSystemPromptOrDefault(name: string, fallback: string): Promise<string> {
+  const lf = getLangfuse();
+  if (!lf) return fallback;
+  try {
+    const prompt = await lf.getPrompt(name);
+    return prompt.prompt;
+  } catch {
+    try {
+      await lf.createPrompt({ name, type: "text", prompt: fallback, labels: ["production"] });
+    } catch {
+      // Placeholder seeding is best-effort; never block the extraction.
+    }
+    return fallback;
   }
 }
 
@@ -307,6 +393,36 @@ export async function extractRequirements(
 ): Promise<RequirementsResult> {
   const system = await getSystemPrompt("extract-requirements");
   return call(requirementsSchema, system, userPrompt(transcript, attendees), "extract-requirements", context);
+}
+
+export async function matchUseCases(
+  useCases: MatchUseCase[],
+  requirements: MatchRequirement[],
+  context?: LangfuseContext,
+): Promise<UseCaseMatchResult> {
+  const system = await getSystemPromptOrDefault("match-usecases", MATCH_USECASES_FALLBACK);
+  return call(
+    useCaseMatchSchema,
+    system,
+    useCaseMatchUserPrompt(useCases, requirements),
+    "match-usecases",
+    context,
+  );
+}
+
+export async function matchCapabilities(
+  capabilitiesDoc: string,
+  requirements: MatchRequirement[],
+  context?: LangfuseContext,
+): Promise<CapabilityMatchResult> {
+  const system = await getSystemPromptOrDefault("match-capabilities", MATCH_CAPABILITIES_FALLBACK);
+  return call(
+    capabilityMatchSchema,
+    system,
+    capabilityMatchUserPrompt(capabilitiesDoc, requirements),
+    "match-capabilities",
+    context,
+  );
 }
 
 export async function extractBusinessProcesses(

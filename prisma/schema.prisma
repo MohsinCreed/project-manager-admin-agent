@@ -104,6 +104,8 @@ model Item {
   status             String
   priority           String
   jiraKey            String?
+  matchedUseCase     String?
+  matchedCapability  String?
   meta               Json?
   todos              Todo[]
   createdAt          DateTime       @default(now())

@@ -4,7 +4,7 @@ import { join } from "node:path";
 export interface AiLogEntry {
   timestamp: string;
   meetingId: string;
-  step: "summary" | "requirements" | "business-processes";
+  step: "summary" | "requirements" | "match-usecases" | "match-capabilities" | "business-processes";
   provider: string;
   model: string;
   success: boolean;
