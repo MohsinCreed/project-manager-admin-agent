@@ -1,5 +1,5 @@
 // Single source of truth for the colored badges shown across the app
-// (classification, item type, status, priority, severity, capability status,
+// (classification, item type, status, priority, severity, feature status,
 // agent). Map a (kind, value) pair to a semantic tone; unknown values fall
 // back to a neutral gray badge. Tones reference the --badge-* CSS variables
 // defined in index.css.
@@ -49,11 +49,13 @@ const MAPS: Record<BadgeKind, Record<string, Tone>> = {
     cancelled: "red",
   },
   customerStatus: {
+    discovery: "blue",
     prospect: "gray",
     demoed: "blue",
     piloting: "amber",
     live: "green",
     on_hold: "red",
+    na: "gray",
   },
 };
 

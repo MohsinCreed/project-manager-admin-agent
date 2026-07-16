@@ -28,7 +28,7 @@ import type { ReactNode } from "react";
 
 interface Props {
   title: string;
-  /** API path, e.g. "/capabilities". */
+  /** API path, e.g. "/usecases". */
   apiPath: string;
   columns: ColumnSpec[];
   fields: FieldSpec[];

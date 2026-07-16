@@ -1,14 +1,12 @@
 ﻿import type { ReactNode } from "react";
 import { NavLink } from "react-router-dom";
-import { Boxes, BrainCircuit, LayoutGrid, ListChecks, Users } from "lucide-react";
+import { LayoutGrid, ListChecks, Users } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { AiLogsPanel } from "@/components/AiLogsPanel";
 
 const NAV = [
   { to: "/customers", label: "Customers", icon: Users },
   { to: "/use-cases", label: "Use Cases", icon: ListChecks },
-  { to: "/capabilities", label: "Capabilities", icon: Boxes },
-  { to: "/embeddings", label: "Embeddings", icon: BrainCircuit },
   { to: "/cross-customer", label: "Cross-Customer", icon: LayoutGrid },
 ];
 

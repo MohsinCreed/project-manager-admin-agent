@@ -27,11 +27,17 @@ export type BadgeKind =
   | "featureStatus"
   | "customerStatus";
 
+export interface OptionGroup {
+  heading: string;
+  options: Option[];
+}
+
 export interface FieldSpec {
   name: string;
   label: string;
   type: FieldType;
-  options?: Option[]; // for select / combobox
+  options?: Option[]; // for select / combobox (flat)
+  groups?: OptionGroup[]; // for combobox with grouped options (heading → nested options)
   required?: boolean;
   placeholder?: string;
   /** Optional helper text shown under the field. */

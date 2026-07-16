@@ -183,7 +183,8 @@ export function ResourceForm({
                     name={f.name}
                     render={({ field }) => (
                       <Combobox
-                        options={f.options ?? []}
+                        options={f.groups ? [] : (f.options ?? [])}
+                        groups={f.groups}
                         value={field.value}
                         onChange={field.onChange}
                         placeholder={f.placeholder ?? "Select…"}

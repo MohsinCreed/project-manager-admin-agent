@@ -45,12 +45,6 @@ const columns: ColumnSpec[] = [
     badge: "priority",
     editable: { type: "select", options: toOptions(PRIORITY) },
   },
-  {
-    key: "linkedCapability",
-    label: "Capability",
-    accessor: (r) => r.linkedCapability?.name ?? "",
-    render: (r) => r.linkedCapability?.name ?? "",
-  },
   { key: "jiraKey", label: "Jira" },
 ];
 
@@ -61,13 +55,8 @@ export function RequirementsTab({
   customerId: string;
   onChanged?: () => void;
 }) {
-  const caps = useResourceList<any>("/capabilities");
   const meetings = useResourceList<any>("/meetings", { customerId });
 
-  const capOptions = (caps.data ?? []).map((c: any) => ({
-    value: c.id,
-    label: c.name,
-  }));
   const meetingOptions = (meetings.data ?? []).map((m: any) => ({
     value: m.id,
     label: fmtDateTime(m.occurredAt),
@@ -85,13 +74,6 @@ export function RequirementsTab({
     },
     { name: "status", label: "Status", type: "select", options: toOptions(STATUS), required: true },
     { name: "priority", label: "Priority", type: "select", options: toOptions(PRIORITY), required: true },
-    {
-      name: "linkedCapabilityId",
-      label: "Linked capability",
-      type: "combobox",
-      options: capOptions,
-      placeholder: "Search capabilities…",
-    },
     { name: "jiraKey", label: "Jira key", type: "text" },
     { name: "rawText", label: "Source text", type: "textarea", required: true, placeholder: "Exact excerpt from transcript where this was discussed" },
     { name: "interpretedText", label: "Interpreted text", type: "textarea", placeholder: "Plain-English summary of what the customer wants" },

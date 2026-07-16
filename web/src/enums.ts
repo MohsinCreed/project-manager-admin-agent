@@ -10,7 +10,7 @@ export const FEATURE_STATUS = ["live", "roadmap", "in_development", "cancelled"]
 export const ITEM_TYPE = ["feedback", "custom_req", "change_req"] as const;
 export const CLASSIFICATION = ["standard", "config", "custom", "roadmap", "out_of_scope"] as const;
 export const ARTIFACT_TYPE = ["prd", "spec", "mmd"] as const;
-export const CUSTOMER_STATUS = ["prospect", "demoed", "piloting", "live", "on_hold"] as const;
+export const CUSTOMER_STATUS = ["discovery", "prospect", "demoed", "piloting", "live", "on_hold", "na"] as const;
 
 // --- Canonical sets for free-text fields (UI convention) ---
 export const STATUS = ["open", "in_progress", "blocked", "done"] as const;
@@ -25,6 +25,8 @@ const LABELS: Record<string, string> = {
   in_progress: "In progress",
   in_development: "In development",
   on_hold: "On hold",
+  discovery: "Discovery Call",
+  na: "NA",
   prd: "PRD",
   spec: "Spec",
   mmd: "Mermaid",

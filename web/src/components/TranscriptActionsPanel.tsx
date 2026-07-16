@@ -46,9 +46,7 @@ export function TranscriptActionsPanel({ meetingId, transcriptPath, onSummaryPro
   const handleRequirements = () =>
     runStep("requirements", setReqBusy, (data) => {
       qc.invalidateQueries({ queryKey: ["/items"] });
-      toast.success(
-        `${data.itemsCreated} requirement(s) extracted${data.capabilitiesMatched ? `, ${data.capabilitiesMatched} capability match(es)` : ""}`,
-      );
+      toast.success(`${data.itemsCreated} requirement(s) extracted`);
     });
 
   const handleBusinessProcesses = () =>

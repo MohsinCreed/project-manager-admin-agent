@@ -44,16 +44,20 @@ The whole app is generic CRUD driven by per-model config, on **both** ends. Ther
 
 **Backend** (`server/`):
 - `db.ts` — exports the singleton `prisma` client (pg adapter).
-- `crud.ts` — `registerCrud(app, cfg)` is a factory generating GET list / GET :id / POST / PATCH / DELETE for one model from a `ResourceConfig`. Handles field coercion (string→Date/array/JSON, empty→null) via `dateFields`/`arrayFields`/`jsonFields`/`nullableFields`. After every create and update it fires `cfg.afterWrite?.(id)` — a fire-and-forget side-effect hook (see capability embeddings below).
+- `crud.ts` — `registerCrud(app, cfg)` is a factory generating GET list / GET :id / POST / PATCH / DELETE for one model from a `ResourceConfig`. Handles field coercion (string→Date/array/JSON, empty→null) via `dateFields`/`arrayFields`/`jsonFields`/`nullableFields`. `include` is applied on all reads; `detailInclude` is applied only on GET :id (use it for expensive joins like `_count` that shouldn't run on list queries). After every create and update it fires `cfg.afterWrite?.(id)` — a fire-and-forget side-effect hook (currently no resource sets one; it's a generic extension point).
 - `resources.ts` — the array of `ResourceConfig` (one per model). Field whitelists here mirror `prisma/schema.prisma`; system fields (`id`/`createdAt`/`updatedAt`) are never client-settable.
-- `index.ts` — Fastify app: loops `resources` through `registerCrud`, mounts uploads + meetings + capability-sync routes, and maps `HttpError`/Prisma error codes (`P2025`→404, `P2002`→409, `P2003`→400) to clean JSON.
+- `index.ts` — Fastify app: loops `resources` through `registerCrud`, mounts uploads + meetings routes + the AI-logs viewer (`GET /api/logs/ai`), and maps `HttpError`/Prisma error codes (`P2025`→404, `P2002`→409, `P2003`→400) to clean JSON.
 
 **Frontend** (`web/src/`):
-- `types.ts` — `ColumnSpec` (table columns: render/badge/sort/filter/inline-edit) and `FieldSpec` (form fields), plus `buildZodSchema` which derives a react-hook-form schema from a field list. **Form values are always strings**; the API coerces them back to real types server-side.
+- `types.ts` — `ColumnSpec` (table columns: render/badge/sort/filter/inline-edit) and `FieldSpec` (form fields: `text`/`textarea`/`select`/`combobox`/`date`/`datetime`/`json`/`list`/`file`), plus `buildZodSchema` which derives a react-hook-form schema from a field list. **Form values are always strings**; the API coerces them back to real types server-side. Use `type: "combobox"` with `groups` for grouped relation selects.
 - `components/ResourceManager.tsx` — orchestrates one resource end to end: list query + `DataTable` + `ResourceForm` + delete confirm. Pages just pass it `columns`, `fields`, and an optional `scope` (e.g. `{ customerId }`) that is merged into both the list query and every create/update body.
+- `components/Combobox.tsx` — searchable single-select (Popover + cmdk) for relation fields. Supports both flat `options: Option[]` and grouped `groups: OptionGroup[]` (heading + nested options). Use this instead of `<select>` whenever the option list is long or hierarchical.
 - `hooks/useResource.ts` — generic TanStack Query hooks (list/item/create/update/delete) with optimistic updates, rollback, and `sonner` toasts. All queries for a resource share the `[apiPath, ...]` key prefix so invalidating `[apiPath]` refetches every view.
 - `api.ts` — thin fetch wrapper; everything hits `/api/*` (Vite proxies to the backend, so single origin, no CORS).
-- `pages/` — `CustomersPage`, `CustomerWorkspace` (tabbed detail under `pages/tabs/`), `CapabilitiesPage`, `UseCasesPage`, `CrossCustomerPage`. Routing in `main.tsx`.
+- `pages/` — two master-detail workspaces plus a cross-customer view, routed in `main.tsx`:
+  - **Customers:** `CustomersPage` (list) → `/customers/:id` `CustomerWorkspace` = `CustomerMasterList` + `CustomerDetail` (tabbed, tabs under `pages/tabs/`).
+  - **Use cases:** `UseCasesPage` (list) → `/use-cases/:id` `UseCaseWorkspace` = `UseCaseMasterList` + `UseCaseDetail`. The detail is **not** tabbed: it stacks two inline-edit sections (Summary as plain text, Capabilities as markdown), each a view⇄edit toggle that saves via `useUpdateResource`.
+  - `CrossCustomerPage` — aggregate view across customers.
 
 ### To add a model or field, edit in lockstep:
 1. `prisma/schema.prisma` → run `prisma migrate dev`.
@@ -64,27 +68,27 @@ The whole app is generic CRUD driven by per-model config, on **both** ends. Ther
 **Enums vs. free-text:** real Postgres enums (`FeatureStatus`, `ItemType`, `Classification`, `ArtifactType`, `CustomerStatus`) are frozen in the schema. `status`/`priority`/`severity` are stored as **free-text strings**; `enums.ts` defines the canonical UI value sets, but legacy/out-of-list values still render (neutral badge) and stay editable.
 
 **Data model overview:**
-- `UseCase` → `Capability[]` (optional parent; capabilities can also form a chain via `followsId → Capability`).
-- `Customer` → `Meeting[]`, `Item[]`, `Todo[]`, `Bottleneck[]`, `Artifact[]`.
-- `Item` (requirement) → optionally linked to a `Meeting` and a `Capability`; carries `meta: Json` (AI-generated items are tagged `meta.source = "transcript"`).
+- `UseCase` — standalone model: `useCaseNumber?`, `name`, `summary?`, `capabilitiesDoc?` (large markdown blob), `status` (`FeatureStatus`). No relations. (There is no longer a `Capability` model — it was removed; the embedding/matching layer went with it. `@xenova/transformers`/`sharp` remain in `package.json` but are currently unused, pending a future re-implementation.)
+- `Customer` → `Meeting[]`, `Item[]`, `Todo[]`, `Bottleneck[]`, `Artifact[]`, `BusinessProcess[]`; also has `businessProcessDoc: String?` (cumulative markdown written by the AI extraction route and edited in `BusinessProcessTab` — a bespoke tab, not `ResourceManager`-driven). Note: `BusinessProcess` records (CRUD resource at `/api/business-processes`) and `businessProcessDoc` (a single markdown blob) are two separate concepts on the same customer.
+- `Item` (requirement) → optionally linked to a `Meeting`; carries `meta: Json` (AI-generated items are tagged `meta.source = "transcript"`).
 
 ## Architecture: AI transcript pipeline
 
-Separate from CRUD. Processes an uploaded meeting transcript into a structured summary and requirement `Item`s, with automatic capability matching via embeddings.
+Separate from CRUD. Three independent endpoints extract structured data from an uploaded transcript; each can be retriggered individually from the UI.
 
 **Files:**
-- `server/uploads.ts` — multipart upload (`POST /api/uploads/transcript`, 15 MB cap) saves files under `uploads/<customerId>/<timestamp>_<name>` and returns a relative path the frontend stores in `Meeting.transcriptPath` via normal CRUD. `resolveInsideUploads()` guards against path traversal.
-- `server/ai.ts` — provider-abstracted extraction. `AI_PROVIDER` switches between `claude` (Anthropic SDK, structured output via `zodOutputFormat`) and `ollama` (local, JSON-schema-constrained). Both return the same `TranscriptResult` shape (`overview`/`keyPoints`/`decisions`/`actionItems`/`requirements`). Each requirement has `name`, `type`, `sourceText` (verbatim transcript excerpt), and `description` (LLM interpretation). `formatSummary()` renders it to the markdown stored in `Meeting.summary`.
-- `server/meetings.ts` — `POST /api/meetings/:id/process`: two-phase processing:
-  1. **LLM phase** — `processTranscript()` extracts requirements (name, type, sourceText, description). The LLM is not involved in capability selection.
-  2. **Embedding phase** — for each requirement, `findBestCapability(name + description, allCapsWithEmbeddings, MIN_SCORE)` runs cosine similarity and auto-links the best match. Skipped if fewer than `FALLBACK_THRESHOLD` (10) capabilities have embeddings.
-  Then in one transaction: deletes prior AI-generated items, saves the summary, recreates `Item`s with `linkedCapabilityId` populated. Re-running is idempotent w.r.t. tagged items.
-
-**Embedding layer** (capability matching):
-- `server/embeddings.ts` — `generateEmbedding(text)` (lazy-inits `Xenova/all-MiniLM-L6-v2` via `@xenova/transformers`, 384 dims, ~25MB downloaded once to `.cache/transformers/`), `cosineSimilarity(a, b)`, `findBestCapability(queryText, caps, minScore)`.
-- `server/capability-sync.ts` — `syncCapabilityEmbedding(id)` is called fire-and-forget via `afterWrite` in the capability `ResourceConfig` every time a capability is created or updated. `POST /api/capabilities/backfill-embeddings` triggers one-time population of existing capabilities (`embedding = []` is the "not yet embedded" sentinel).
-- Tunable via `.env`: `CAPABILITY_MATCH_TOP_K` (default 20), `CAPABILITY_MATCH_MIN_SCORE` (default 0.4).
-- **First-time setup after deploying:** hit `POST /api/capabilities/backfill-embeddings` once to populate existing capabilities; going forward new/updated ones embed automatically.
+- `server/uploads.ts` — multipart upload (`POST /api/uploads/transcript`, 15 MB cap) saves files under `uploads/<customerId>/<timestamp>_<name>` and returns a relative path stored in `Meeting.transcriptPath`. `resolveInsideUploads()` guards against path traversal.
+- `server/ai.ts` — provider-abstracted extraction. `AI_PROVIDER` switches between `claude` (Anthropic SDK, `zodOutputFormat`) and `ollama` (local, JSON-schema-constrained). Three focused extraction functions, each with its own return type:
+  - `extractSummary(transcript, attendees)` → `SummaryResult` (`overview`/`keyPoints`/`decisions`/`actionItems`); rendered to markdown via `formatSummary()` and saved in `Meeting.summary`.
+  - `extractRequirements(transcript, attendees)` → `RequirementsResult` — array of `{ type: "custom_req"|"change_req"|"feedback", name, sourceText, description }`.
+  - `extractBusinessProcesses(transcript, existingDoc, attendees)` → markdown string merged with `Customer.businessProcessDoc` (preserves and extends existing content; only overwrites contradicted details).
+  - **System prompts live in Langfuse, not in code** — the single source of truth. `getSystemPrompt(name)` calls `lf.getPrompt(name)` on every extraction (names: `extract-summary`, `extract-requirements`, `extract-business-processes`). Caching is delegated to the Langfuse SDK's own in-process cache (default 60s TTL, stale-while-revalidate), so a prompt promoted to `production` in Langfuse takes effect within ~60s **with no restart**. There is **no hardcoded fallback**: if a prompt is missing (or the Langfuse client is null), extraction throws `Prompt <name> not found in Langfuse...`. The three prompts must be seeded in Langfuse before extractions run. The attendees list and transcript are injected into the *user* message (`userPrompt`/`bpUserPrompt`), never the system prompt.
+- `server/langfuse.ts` — lazy singleton `getLangfuse()`. If `LANGFUSE_PUBLIC_KEY`/`LANGFUSE_SECRET_KEY` are absent the client is `null`: tracing calls are skipped (no-op), **but prompt fetches then hard-fail** (see `ai.ts` above — Langfuse is required for extractions, optional only for tracing). Each `callClaude`/`callOllama` call opens a Langfuse generation span with token usage.
+- `server/ai-log.ts` — appends a JSONL entry to `logs/ai-processing.jsonl` after every processing step (step name, provider, model, success, duration, error). Read by the frontend AI Logs view via `GET /api/logs/ai?limit=` (capped at 500).
+- `server/meetings.ts` — three routes share a common `loadMeetingAndTranscript()` helper:
+  - `POST /api/meetings/:id/process/summary` — calls `extractSummary`, saves to `Meeting.summary`.
+  - `POST /api/meetings/:id/process/requirements` — calls `extractRequirements`, then in one `$transaction` deletes prior AI items (`meta.source = "transcript"`) and recreates them from the extraction. Re-running is idempotent w.r.t. those items.
+  - `POST /api/meetings/:id/process/business-processes` — calls `extractBusinessProcesses` with the current `Customer.businessProcessDoc` as context, then saves the merged markdown back to `Customer.businessProcessDoc`. This is **not** the same as the `BusinessProcess` CRUD resource (see below).
 
 ## Conventions
 

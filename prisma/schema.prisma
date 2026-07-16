@@ -40,38 +40,25 @@ enum ArtifactType {
 }
 
 enum CustomerStatus {
+  discovery
   prospect
   demoed
   piloting
   live
   on_hold
+  na
 }
 
 // ---------- Models ----------
 model UseCase {
-  id           String        @id @default(cuid())
-  name         String
-  description  String
-  status       FeatureStatus
-  capabilities Capability[]
-  createdAt    DateTime      @default(now())
-  updatedAt    DateTime      @updatedAt
-}
-
-model Capability {
-  id          String        @id @default(cuid())
-  useCaseId   String?
-  useCase     UseCase?      @relation(fields: [useCaseId], references: [id])
-  followsId   String?
-  follows     Capability?   @relation("CapabilityChain", fields: [followsId], references: [id])
-  followedBy  Capability[]  @relation("CapabilityChain")
-  name        String
-  description String
-  status      FeatureStatus
-  embedding   Float[]
-  items       Item[]
-  createdAt   DateTime      @default(now())
-  updatedAt   DateTime      @updatedAt
+  id              String        @id @default(cuid())
+  useCaseNumber   String?
+  name            String
+  summary         String?
+  capabilitiesDoc String?
+  status          FeatureStatus
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
 }
 
 model Customer {
@@ -113,8 +100,6 @@ model Item {
   name               String?
   rawText            String
   interpretedText    String?
-  linkedCapabilityId String?
-  linkedCapability   Capability?    @relation(fields: [linkedCapabilityId], references: [id])
   classification     Classification
   status             String
   priority           String

@@ -6,6 +6,7 @@ import type { ColumnSpec, FieldSpec } from "../types.ts";
 
 const columns: ColumnSpec[] = [
   { key: "name", label: "Name", sortable: true, filter: "text" },
+  { key: "useCaseNumber", label: "Number", sortable: true, filter: "text" },
   {
     key: "status",
     label: "Status",
@@ -14,13 +15,14 @@ const columns: ColumnSpec[] = [
     editable: { type: "select", options: toOptions(FEATURE_STATUS) },
   },
   {
-    key: "description",
-    label: "Description",
-    render: (r) => truncate(r.description, 80),
+    key: "summary",
+    label: "Summary",
+    render: (r) => truncate(r.summary, 80),
   },
 ];
 
 const fields: FieldSpec[] = [
+  { name: "useCaseNumber", label: "Number", type: "text" },
   { name: "name", label: "Name", type: "text", required: true },
   {
     name: "status",
@@ -29,7 +31,13 @@ const fields: FieldSpec[] = [
     options: toOptions(FEATURE_STATUS),
     required: true,
   },
-  { name: "description", label: "Description", type: "textarea" },
+  { name: "summary", label: "Summary", type: "textarea" },
+  {
+    name: "capabilitiesDoc",
+    label: "Capabilities (markdown)",
+    type: "textarea",
+    placeholder: "Write or paste the capabilities document in markdown",
+  },
 ];
 
 export function UseCasesPage() {
@@ -39,9 +47,10 @@ export function UseCasesPage() {
       apiPath="/usecases"
       columns={columns}
       fields={fields}
+      linkTo={(row) => `/use-cases/${row.id}`}
       newLabel="New use case"
       noun="Use Case"
-      description="MVP use cases demonstrated to customers. Each use case is served by one or more capabilities."
+      description="MVP use cases demonstrated to customers, each with a summary and a markdown capabilities document."
     />
   );
 }

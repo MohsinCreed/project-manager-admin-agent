@@ -13,7 +13,7 @@ export class HttpError extends Error {
 export interface ResourceConfig {
   /** URL segment under /api, e.g. "capabilities". */
   path: string;
-  /** Prisma model accessor name, e.g. "capability". */
+  /** Prisma model accessor name, e.g. "useCase". */
   model: string;
   /** Scalar/enum/FK fields accepted on create. */
   createFields: string[];

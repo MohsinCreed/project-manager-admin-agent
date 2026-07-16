@@ -1,5 +1,4 @@
 import type { ResourceConfig } from "./crud.ts";
-import { syncCapabilityEmbedding } from "./capability-sync.ts";
 
 /**
  * Per-model CRUD configuration. Field whitelists mirror prisma/schema.prisma
@@ -9,21 +8,11 @@ export const resources: ResourceConfig[] = [
   {
     path: "usecases",
     model: "useCase",
-    createFields: ["name", "description", "status"],
-    updateFields: ["name", "description", "status"],
+    createFields: ["useCaseNumber", "name", "summary", "capabilitiesDoc", "status"],
+    updateFields: ["useCaseNumber", "name", "summary", "capabilitiesDoc", "status"],
     listFilters: ["status"],
+    nullableFields: ["useCaseNumber", "summary", "capabilitiesDoc"],
     orderBy: { name: "asc" },
-  },
-  {
-    path: "capabilities",
-    model: "capability",
-    createFields: ["useCaseId", "followsId", "name", "description", "status"],
-    updateFields: ["useCaseId", "followsId", "name", "description", "status"],
-    listFilters: ["useCaseId", "status"],
-    nullableFields: ["useCaseId", "followsId"],
-    include: { useCase: true, follows: true },
-    orderBy: { name: "asc" },
-    afterWrite: (id) => syncCapabilityEmbedding(id).catch(console.error),
   },
   {
     path: "customers",
@@ -66,7 +55,6 @@ export const resources: ResourceConfig[] = [
       "name",
       "rawText",
       "interpretedText",
-      "linkedCapabilityId",
       "classification",
       "status",
       "priority",
@@ -80,7 +68,6 @@ export const resources: ResourceConfig[] = [
       "name",
       "rawText",
       "interpretedText",
-      "linkedCapabilityId",
       "classification",
       "status",
       "priority",
@@ -89,8 +76,7 @@ export const resources: ResourceConfig[] = [
     ],
     listFilters: ["customerId", "type", "classification"],
     jsonFields: ["meta"],
-    nullableFields: ["meetingId", "name", "interpretedText", "linkedCapabilityId", "jiraKey"],
-    include: { linkedCapability: true },
+    nullableFields: ["meetingId", "name", "interpretedText", "jiraKey"],
     orderBy: { createdAt: "desc" },
   },
   {

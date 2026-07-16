@@ -7,7 +7,12 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { z } from "zod";
+import { Agent, fetch as undiciFetch } from "undici";
 import { HttpError } from "./crud.ts";
+import { getLangfuse } from "./langfuse.ts";
+
+// Ollama thinking can take several minutes — disable undici's default timeouts
+const ollamaDispatcher = new Agent({ headersTimeout: 0, bodyTimeout: 0 });
 
 // ---------- Shared types ----------
 
@@ -21,21 +26,6 @@ const summarySchema = z.object({
 });
 export type SummaryResult = z.infer<typeof summarySchema>;
 
-const SUMMARY_SYSTEM = `Extract a structured summary from the meeting transcript.
-
-Return these four fields:
-1. overview — 1-2 sentences: what the meeting was about and what was achieved
-2. keyPoints — list of main topics discussed (short phrase each)
-3. decisions — list of concrete decisions made (full sentence each)
-4. actionItems — list of agreed follow-up tasks (format: "Owner: task")
-
-Rules:
-- Only include information explicitly stated in the transcript
-- Use an empty array [] for any section with nothing to report
-- Do NOT include feature requests or requirements here — summary only
-
-Output ONLY a raw JSON object matching the schema. No markdown fences, no explanation.`;
-
 // ---------- Requirements ----------
 
 const requirementSchema = z.object({
@@ -47,48 +37,9 @@ const requirementSchema = z.object({
 const requirementsSchema = z.object({ requirements: z.array(requirementSchema) });
 export type RequirementsResult = z.infer<typeof requirementsSchema>;
 
-const REQUIREMENTS_SYSTEM = `Extract every customer requirement and piece of feedback from the transcript.
-
-For each item, return four fields:
-1. type — choose exactly one:
-   "custom_req"  → customer wants something NEW that does not exist in the product yet
-   "change_req"  → customer wants to MODIFY or improve something that already exists
-   "feedback"    → customer expressed an opinion or reaction (positive/negative), not a new request
-2. name — 3-8 word title summarising this item
-3. sourceText — exact quote(s) from the transcript; join multiple quotes with " [...] "
-4. description — 1-3 sentences explaining what the customer wants or expressed, and why
-
-Rules:
-- Only extract items explicitly stated in the transcript
-- Never infer or assume requirements not directly said
-- If nothing found, return { "requirements": [] }
-
-Output ONLY a raw JSON object matching the schema. No markdown fences, no explanation.`;
-
 // ---------- Business processes ----------
 
 const bpSchema = z.object({ content: z.string() });
-
-const BP_SYSTEM = `Write a single markdown document describing the customer's business processes based on the transcript.
-
-## Who to extract from
-The attendees list will identify meeting participants. Some are Joblogic employees (sales, consultants, product team) — they ask questions and present features. The rest are the customer's staff — they describe their current workflows, tools, and pain points.
-
-Only extract business process information from what the **customer's own staff** say. Ignore anything said by Joblogic employees unless it is them confirming or paraphrasing something the customer stated. If you cannot tell who said something, only include it if it clearly describes the customer's existing operations (not Joblogic's product).
-
-## Document structure
-- Use ## for each process name as a heading
-- Use bullet points and **bold** for key details
-- Write in third person: "The customer...", "Engineers are assigned..."
-- Be specific and factual — this is reference documentation
-
-## Merging with existing documentation
-If existing documentation is provided:
-- Preserve all existing content
-- Add new detail where it fits naturally (not always at the bottom)
-- Only replace a detail if the transcript directly contradicts it
-
-Write the full markdown document as the value of the \"content\" field. No code fences inside the content.`;
 
 // ---------- Helpers ----------
 
@@ -108,6 +59,7 @@ function bpUserPrompt(transcript: string, existingDoc: string, attendees: string
 // ---------- Provider dispatch ----------
 
 type Provider = "claude" | "ollama";
+type LangfuseContext = { sessionId?: string; userId?: string };
 
 function getProvider(): Provider {
   const p = process.env.AI_PROVIDER ?? "claude";
@@ -115,25 +67,68 @@ function getProvider(): Provider {
   return p;
 }
 
+// ---------- System prompts (Langfuse is the single source of truth) ----------
+
+// Fetched from Langfuse on every extraction. The Langfuse SDK caches prompts
+// in-process with a default 60s TTL (stale-while-revalidate), so a prompt
+// promoted to `production` in Langfuse takes effect within ~60s with no
+// restart. No hardcoded fallback — a missing prompt (or absent Langfuse
+// client) is a hard error.
+async function getSystemPrompt(name: string): Promise<string> {
+  const lf = getLangfuse();
+  if (!lf) {
+    throw new HttpError(
+      500,
+      `Prompt ${name} not found in Langfuse. Ensure it is created before running extractions.`,
+    );
+  }
+  try {
+    const prompt = await lf.getPrompt(name); // TextPromptClient; SDK-cached (60s TTL)
+    return prompt.prompt; // raw system-prompt text (no {{variables}} today)
+  } catch (err) {
+    if (err instanceof HttpError) throw err;
+    throw new HttpError(
+      500,
+      `Prompt ${name} not found in Langfuse. Ensure it is created before running extractions.`,
+    );
+  }
+}
+
 async function callClaude<T>(
   schema: z.ZodType<T>,
   systemPrompt: string,
   userMessage: string,
+  name = "llm-call",
+  context?: LangfuseContext,
 ): Promise<T> {
   if (!process.env.ANTHROPIC_API_KEY) {
     throw new HttpError(500, "ANTHROPIC_API_KEY is not configured");
   }
   const client = new Anthropic();
+  const MODEL = "claude-sonnet-4-6";
+  const lf = getLangfuse();
+  const trace = lf?.trace({ name, input: userMessage, ...context });
+  const generation = trace?.generation({
+    name,
+    model: MODEL,
+    input: [
+      { role: "system", content: systemPrompt },
+      { role: "user", content: userMessage },
+    ],
+  });
   let response;
   try {
     response = await client.messages.parse({
-      model: "claude-sonnet-4-6",
+      model: MODEL,
       max_tokens: 4096,
       system: systemPrompt,
       output_config: { format: zodOutputFormat(schema) },
       messages: [{ role: "user", content: userMessage }],
     });
   } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    generation?.end({ level: "ERROR", statusMessage: msg });
+    trace?.update({ output: { error: msg } });
     if (err instanceof Anthropic.AuthenticationError) {
       throw new HttpError(502, "Anthropic rejected the API key (invalid x-api-key)");
     }
@@ -143,10 +138,21 @@ async function callClaude<T>(
     throw err;
   }
   if (response.stop_reason === "refusal") {
+    generation?.end({ level: "WARNING", statusMessage: "Model declined to process (refusal)" });
+    trace?.update({ output: { error: "refusal" } });
     throw new HttpError(422, "The model declined to process this transcript");
   }
   const parsed = response.parsed_output;
-  if (!parsed) throw new HttpError(502, "The model returned an unparseable response");
+  if (!parsed) {
+    generation?.end({ level: "ERROR", statusMessage: "Model returned unparseable response" });
+    trace?.update({ output: { error: "unparseable response" } });
+    throw new HttpError(502, "The model returned an unparseable response");
+  }
+  generation?.end({
+    output: parsed,
+    usage: { input: response.usage.input_tokens, output: response.usage.output_tokens, unit: "TOKENS" },
+  });
+  trace?.update({ output: parsed });
   return parsed;
 }
 
@@ -154,34 +160,68 @@ async function callOllama<T>(
   schema: z.ZodType<T>,
   systemPrompt: string,
   userMessage: string,
+  name = "llm-call",
+  context?: LangfuseContext,
 ): Promise<T> {
   const baseUrl = (process.env.OLLAMA_BASE_URL ?? "http://localhost:11434").replace(/\/+$/, "");
   const model = process.env.OLLAMA_MODEL;
   if (!model) throw new HttpError(500, "OLLAMA_MODEL is not configured — set it in .env");
 
-  let res: Response;
+  // Context window (num_ctx). Left to Ollama's default unless OLLAMA_NUM_CTX is
+  // set — raise it for long transcripts/business-process docs, which otherwise
+  // get silently truncated to the model's default context length.
+  const numCtxRaw = process.env.OLLAMA_NUM_CTX;
+  const numCtx = numCtxRaw ? Number.parseInt(numCtxRaw, 10) : undefined;
+  if (numCtxRaw && (!Number.isFinite(numCtx) || (numCtx as number) <= 0)) {
+    throw new HttpError(500, `OLLAMA_NUM_CTX must be a positive integer — got "${numCtxRaw}"`);
+  }
+  const options: Record<string, number> = { temperature: 0, num_predict: -1 };
+  if (numCtx !== undefined) options.num_ctx = numCtx;
+
+  const lf = getLangfuse();
+  const trace = lf?.trace({ name, input: userMessage, ...context });
+  const generation = trace?.generation({
+    name,
+    model,
+    input: [
+      { role: "system", content: systemPrompt },
+      { role: "user", content: userMessage },
+    ],
+  });
+
+  let res: Awaited<ReturnType<typeof undiciFetch>>;
   try {
-    res = await fetch(`${baseUrl}/api/chat`, {
+    res = await undiciFetch(`${baseUrl}/api/chat`, {
       method: "POST",
       headers: { "content-type": "application/json" },
+      dispatcher: ollamaDispatcher,
       body: JSON.stringify({
         model,
         stream: false,
-        think: false,
+        think: true,
         format: z.toJSONSchema(schema),
-        options: { temperature: 0, num_predict: -1 },
+        options,
         messages: [
           { role: "system", content: systemPrompt },
           { role: "user", content: userMessage },
         ],
       }),
     });
-  } catch {
-    throw new HttpError(502, `Could not reach Ollama at ${baseUrl} — is it running?`);
+  } catch (fetchErr) {
+    const cause = fetchErr instanceof Error && (fetchErr as NodeJS.ErrnoException).cause;
+    const causeStr = cause instanceof Error ? ` (cause: ${(cause as NodeJS.ErrnoException).code ?? cause.message})` : "";
+    const detail = fetchErr instanceof Error ? `${fetchErr.name}: ${fetchErr.message}${causeStr}` : String(fetchErr);
+    const msg = `Could not reach Ollama at ${baseUrl} — ${detail}`;
+    generation?.end({ level: "ERROR", statusMessage: msg });
+    trace?.update({ output: { error: msg } });
+    throw new HttpError(502, msg);
   }
 
   if (!res.ok) {
     const detail = await res.text().catch(() => "");
+    const msg = `Ollama HTTP ${res.status}: ${detail.slice(0, 200) || res.statusText}`;
+    generation?.end({ level: "ERROR", statusMessage: msg });
+    trace?.update({ output: { error: msg } });
     if (res.status === 404) {
       throw new HttpError(502, `Ollama model "${model}" not found — run: ollama pull ${model}`);
     }
@@ -190,11 +230,23 @@ async function callOllama<T>(
 
   const data = (await res.json()) as {
     message?: { content?: string; thinking?: string };
+    prompt_eval_count?: number;
+    eval_count?: number;
   };
   let content = (data.message?.content ?? "").trim();
+  // Strip <think>…</think> blocks that reasoning models inject into content
+  content = content.replace(/<think>[\s\S]*?<\/think>/gi, "").trim();
   // Strip markdown code fences the model may wrap around the JSON
   content = content.replace(/^```(?:json)?\s*/i, "").replace(/\s*```\s*$/, "").trim();
+  // If content is empty, the model may have put everything in the thinking field
+  if (!content && data.message?.thinking) {
+    content = data.message.thinking.replace(/<think>[\s\S]*?<\/think>/gi, "").trim();
+    content = content.replace(/^```(?:json)?\s*/i, "").replace(/\s*```\s*$/, "").trim();
+  }
   if (!content) {
+    const msg = "Ollama returned empty content after thinking strip";
+    generation?.end({ level: "ERROR", statusMessage: msg });
+    trace?.update({ output: { error: msg } });
     throw new HttpError(502, "Ollama returned an empty response (model produced no content after thinking)");
   }
 
@@ -207,43 +259,64 @@ async function callOllama<T>(
     const wrapped = { content: content };
     const wrappedResult = (schema as z.ZodType<T>).safeParse(wrapped);
     if (wrappedResult.success) {
+      generation?.end({
+        output: wrappedResult.data,
+        usage: { input: data.prompt_eval_count, output: data.eval_count, unit: "TOKENS" },
+      });
+      trace?.update({ output: wrappedResult.data });
       return wrappedResult.data;
     }
+    const msg = `Non-JSON content: ${content.slice(0, 200)}`;
+    generation?.end({ level: "ERROR", statusMessage: msg });
+    trace?.update({ output: { error: msg } });
     throw new HttpError(502, `Ollama returned non-JSON content: ${content.slice(0, 200)}`);
   }
   const result = (schema as z.ZodType<T>).safeParse(raw);
   if (!result.success) {
+    const msg = `Schema mismatch: ${result.error.message.slice(0, 200)}`;
+    generation?.end({ level: "ERROR", statusMessage: msg });
+    trace?.update({ output: { error: msg } });
     throw new HttpError(502, `Ollama response did not match the expected schema: ${result.error.message.slice(0, 200)}`);
   }
+  generation?.end({
+    output: result.data,
+    usage: { input: data.prompt_eval_count, output: data.eval_count, unit: "TOKENS" },
+  });
+  trace?.update({ output: result.data });
   return result.data;
 }
 
-async function call<T>(schema: z.ZodType<T>, systemPrompt: string, userMessage: string): Promise<T> {
+async function call<T>(schema: z.ZodType<T>, systemPrompt: string, userMessage: string, name = "llm-call", context?: LangfuseContext): Promise<T> {
   const provider = getProvider();
   return provider === "claude"
-    ? callClaude(schema, systemPrompt, userMessage)
-    : callOllama(schema, systemPrompt, userMessage);
+    ? callClaude(schema, systemPrompt, userMessage, name, context)
+    : callOllama(schema, systemPrompt, userMessage, name, context);
 }
 
 // ---------- Public API ----------
 
-export async function extractSummary(transcript: string, attendees: string[]): Promise<SummaryResult> {
-  return call(summarySchema, SUMMARY_SYSTEM, userPrompt(transcript, attendees));
+export async function extractSummary(transcript: string, attendees: string[], context?: LangfuseContext): Promise<SummaryResult> {
+  const system = await getSystemPrompt("extract-summary");
+  return call(summarySchema, system, userPrompt(transcript, attendees), "extract-summary", context);
 }
 
 export async function extractRequirements(
   transcript: string,
   attendees: string[],
+  context?: LangfuseContext,
 ): Promise<RequirementsResult> {
-  return call(requirementsSchema, REQUIREMENTS_SYSTEM, userPrompt(transcript, attendees));
+  const system = await getSystemPrompt("extract-requirements");
+  return call(requirementsSchema, system, userPrompt(transcript, attendees), "extract-requirements", context);
 }
 
 export async function extractBusinessProcesses(
   transcript: string,
   existingDoc: string,
   attendees: string[],
+  context?: LangfuseContext,
 ): Promise<string> {
-  const result = await call(bpSchema, BP_SYSTEM, bpUserPrompt(transcript, existingDoc, attendees));
+  const system = await getSystemPrompt("extract-business-processes");
+  const result = await call(bpSchema, system, bpUserPrompt(transcript, existingDoc, attendees), "extract-business-processes", context);
   return result.content;
 }
 

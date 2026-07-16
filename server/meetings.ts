@@ -1,7 +1,7 @@
 // Three independent transcript processing endpoints — each can be triggered
 // separately from the UI so operators can re-run individual steps.
 //   POST /api/meetings/:id/process/summary           → extracts and saves meeting summary
-//   POST /api/meetings/:id/process/requirements      → extracts requirements + capability matching
+//   POST /api/meetings/:id/process/requirements      → extracts requirements
 //   POST /api/meetings/:id/process/business-processes → creates/updates BusinessProcess records
 import { readFile } from "node:fs/promises";
 import type { FastifyInstance } from "fastify";
@@ -14,12 +14,7 @@ import {
   extractBusinessProcesses,
   formatSummary,
 } from "./ai.ts";
-import { findBestCapability } from "./embeddings.ts";
 import { appendLog, type AiLogEntry } from "./ai-log.ts";
-
-const TOP_K = parseInt(process.env.CAPABILITY_MATCH_TOP_K ?? "20", 10);
-const MIN_SCORE = parseFloat(process.env.CAPABILITY_MATCH_MIN_SCORE ?? "0.4");
-const FALLBACK_THRESHOLD = 10;
 
 function logBase(meetingId: string, step: AiLogEntry["step"]): Pick<AiLogEntry, "meetingId" | "step" | "provider" | "model"> {
   return {
@@ -54,7 +49,7 @@ export function registerMeetings(app: FastifyInstance) {
     const { meeting, transcript } = await loadMeetingAndTranscript(id);
     const t0 = Date.now();
     try {
-      const result = await extractSummary(transcript, meeting.attendees);
+      const result = await extractSummary(transcript, meeting.attendees, { sessionId: id, userId: meeting.customerId });
       const summary = formatSummary(result);
       await prisma.meeting.update({ where: { id }, data: { summary } });
       appendLog({ ...logBase(id, "summary"), timestamp: new Date().toISOString(), success: true, durationMs: Date.now() - t0 });
@@ -65,41 +60,19 @@ export function registerMeetings(app: FastifyInstance) {
     }
   });
 
-  // ── Requirements + capability matching ──────────────────────────────────
+  // ── Requirements ─────────────────────────────────────────────────────────
   app.post("/api/meetings/:id/process/requirements", async (req) => {
     const { id } = req.params as { id: string };
     const { meeting, transcript } = await loadMeetingAndTranscript(id);
     const t0 = Date.now();
     try {
-      const allCapabilities = await prisma.capability.findMany({
-        include: { useCase: true },
-        orderBy: { name: "asc" },
-      });
-
-      const result = await extractRequirements(transcript, meeting.attendees);
-
-      const capsWithEmbeddings = allCapabilities.map((c) => ({
-        id: c.id,
-        name: c.name,
-        description: c.description,
-        useCaseName: (c as any).useCase?.name as string | undefined,
-        embedding: c.embedding as number[],
-      }));
-      const embeddedCount = capsWithEmbeddings.filter((c) => c.embedding.length > 0).length;
-      const useEmbeddings = embeddedCount >= FALLBACK_THRESHOLD;
-
-      const linkedCapabilityIds: (string | null)[] = await Promise.all(
-        result.requirements.map((r) => {
-          if (!useEmbeddings || !capsWithEmbeddings.length) return null;
-          return findBestCapability(`${r.name}. ${r.description}`, capsWithEmbeddings, MIN_SCORE);
-        }),
-      );
+      const result = await extractRequirements(transcript, meeting.attendees, { sessionId: id, userId: meeting.customerId });
 
       await prisma.$transaction([
         prisma.item.deleteMany({
           where: { meetingId: id, meta: { path: ["source"], equals: "transcript" } },
         }),
-        ...result.requirements.map((r, i) =>
+        ...result.requirements.map((r) =>
           prisma.item.create({
             data: {
               meetingId: id,
@@ -108,7 +81,6 @@ export function registerMeetings(app: FastifyInstance) {
               name: r.name,
               rawText: r.sourceText,
               interpretedText: r.description,
-              linkedCapabilityId: linkedCapabilityIds[i],
               classification: "standard",
               status: "open",
               priority: "medium",
@@ -121,8 +93,6 @@ export function registerMeetings(app: FastifyInstance) {
       appendLog({ ...logBase(id, "requirements"), timestamp: new Date().toISOString(), success: true, durationMs: Date.now() - t0, itemCount: result.requirements.length });
       return {
         itemsCreated: result.requirements.length,
-        capabilitiesMatched: linkedCapabilityIds.filter(Boolean).length,
-        embeddingsUsed: useEmbeddings,
       };
     } catch (err: any) {
       appendLog({ ...logBase(id, "requirements"), timestamp: new Date().toISOString(), success: false, durationMs: Date.now() - t0, error: err?.message });
@@ -141,7 +111,7 @@ export function registerMeetings(app: FastifyInstance) {
         select: { businessProcessDoc: true },
       });
       const existingDoc = customer?.businessProcessDoc ?? "";
-      const newDoc = await extractBusinessProcesses(transcript, existingDoc, meeting.attendees);
+      const newDoc = await extractBusinessProcesses(transcript, existingDoc, meeting.attendees, { sessionId: id, userId: meeting.customerId });
       await prisma.customer.update({
         where: { id: meeting.customerId },
         data: { businessProcessDoc: newDoc },
