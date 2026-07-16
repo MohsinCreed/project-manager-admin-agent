@@ -32,6 +32,9 @@ web/.vite/
 # Test/automation artifacts
 .playwright-mcp/
 
+# Claude Code agent worktrees (isolated checkouts created by subagents)
+.claude/worktrees/
+
 # OS / editor
 .DS_Store
 Thumbs.db
