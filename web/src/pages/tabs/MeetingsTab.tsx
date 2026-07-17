@@ -99,7 +99,9 @@ export function MeetingsTab({
         transcriptPath: (ctx) => (
           <TranscriptActionsPanel
             meetingId={ctx.recordId}
+            customerId={customerId}
             transcriptPath={ctx.getValue("transcriptPath")}
+            summary={ctx.getValue("summary")}
             onSummaryProcessed={(summary) => ctx.setValue("summary", summary)}
           />
         ),

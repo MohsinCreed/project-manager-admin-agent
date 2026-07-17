@@ -3,20 +3,57 @@ import { Loader2, FileText, ListChecks, Link2, Boxes, Building2 } from "lucide-r
 import { toast } from "sonner";
 import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
+import { useResourceList } from "../hooks/useResource.ts";
 
 interface Props {
   meetingId?: string;
+  customerId: string;
   transcriptPath: string;
+  summary: string;
   onSummaryProcessed: (summary: string) => void;
 }
 
-export function TranscriptActionsPanel({ meetingId, transcriptPath, onSummaryProcessed }: Props) {
+// Traffic-light styling for a step button. running > done > todo.
+// Colors follow the green/red Tailwind precedent in AiLogsPanel, plus amber.
+function stepStyle(busy: boolean, done: boolean): { btn: string; dot: string } {
+  if (busy) {
+    return { btn: "border-amber-800/40 bg-amber-950/20 text-amber-200", dot: "bg-amber-400" };
+  }
+  if (done) {
+    return { btn: "border-green-800/40 bg-green-950/20 text-green-300", dot: "bg-green-500" };
+  }
+  return { btn: "border-red-800/40 bg-red-950/20 text-red-300", dot: "bg-red-500" };
+}
+
+export function TranscriptActionsPanel({
+  meetingId,
+  customerId,
+  transcriptPath,
+  summary,
+  onSummaryProcessed,
+}: Props) {
   const [summaryBusy, setSummaryBusy] = useState(false);
   const [reqBusy, setReqBusy] = useState(false);
   const [matchUcBusy, setMatchUcBusy] = useState(false);
   const [matchCapBusy, setMatchCapBusy] = useState(false);
   const [bpBusy, setBpBusy] = useState(false);
+  // Business processes are stored per-customer (cumulative), so there's no
+  // reliable per-meeting "done" signal — track it session-locally instead.
+  const [bpDone, setBpDone] = useState(false);
   const qc = useQueryClient();
+
+  // Shares the Requirements tab's cache key; filtered to this meeting client-side
+  // (the /items endpoint doesn't filter by meetingId).
+  const items = useResourceList<any>("/items", { customerId }, !!meetingId && !!customerId);
+  const mine = (items.data ?? []).filter(
+    (i) => i.meetingId === meetingId && i.meta?.source === "transcript",
+  );
+
+  const summaryDone = !!summary.trim();
+  const reqDone = mine.length > 0;
+  const matchUcDone = mine.some((i) => i.matchedUseCase != null);
+  const matchCapDone = mine.some((i) => i.matchedCapability != null);
 
   if (!meetingId || !transcriptPath) return null;
 
@@ -76,32 +113,40 @@ export function TranscriptActionsPanel({ meetingId, transcriptPath, onSummaryPro
 
   const handleBusinessProcesses = () =>
     runStep("business-processes", setBpBusy, () => {
+      setBpDone(true);
       qc.invalidateQueries({ queryKey: ["/customers"] });
       toast.success("Business processes document updated");
     });
 
+  const steps = [
+    { busy: summaryBusy, done: summaryDone, onClick: handleSummary, icon: FileText, idle: "Extract Summary", running: "Extracting…" },
+    { busy: reqBusy, done: reqDone, onClick: handleRequirements, icon: ListChecks, idle: "Extract Requirements", running: "Extracting…" },
+    { busy: matchUcBusy, done: matchUcDone, onClick: handleMatchUseCases, icon: Link2, idle: "Match Use Cases", running: "Matching…" },
+    { busy: matchCapBusy, done: matchCapDone, onClick: handleMatchCapabilities, icon: Boxes, idle: "Match Capabilities", running: "Matching…" },
+    { busy: bpBusy, done: bpDone, onClick: handleBusinessProcesses, icon: Building2, idle: "Update Business Processes", running: "Updating…" },
+  ];
+
   return (
     <div className="flex flex-wrap gap-2">
-      <Button type="button" variant="outline" size="sm" onClick={handleSummary} disabled={summaryBusy}>
-        {summaryBusy ? <Loader2 className="size-4 animate-spin" /> : <FileText className="size-4" />}
-        {summaryBusy ? "Extracting…" : "Extract Summary"}
-      </Button>
-      <Button type="button" variant="outline" size="sm" onClick={handleRequirements} disabled={reqBusy}>
-        {reqBusy ? <Loader2 className="size-4 animate-spin" /> : <ListChecks className="size-4" />}
-        {reqBusy ? "Extracting…" : "Extract Requirements"}
-      </Button>
-      <Button type="button" variant="outline" size="sm" onClick={handleMatchUseCases} disabled={matchUcBusy}>
-        {matchUcBusy ? <Loader2 className="size-4 animate-spin" /> : <Link2 className="size-4" />}
-        {matchUcBusy ? "Matching…" : "Match Use Cases"}
-      </Button>
-      <Button type="button" variant="outline" size="sm" onClick={handleMatchCapabilities} disabled={matchCapBusy}>
-        {matchCapBusy ? <Loader2 className="size-4 animate-spin" /> : <Boxes className="size-4" />}
-        {matchCapBusy ? "Matching…" : "Match Capabilities"}
-      </Button>
-      <Button type="button" variant="outline" size="sm" onClick={handleBusinessProcesses} disabled={bpBusy}>
-        {bpBusy ? <Loader2 className="size-4 animate-spin" /> : <Building2 className="size-4" />}
-        {bpBusy ? "Updating…" : "Update Business Processes"}
-      </Button>
+      {steps.map((s, i) => {
+        const style = stepStyle(s.busy, s.done);
+        const Icon = s.icon;
+        return (
+          <Button
+            key={i}
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={s.onClick}
+            disabled={s.busy}
+            className={style.btn}
+          >
+            <span className={cn("size-2 shrink-0 rounded-full", style.dot)} />
+            {s.busy ? <Loader2 className="size-4 animate-spin" /> : <Icon className="size-4" />}
+            {s.busy ? s.running : s.idle}
+          </Button>
+        );
+      })}
     </div>
   );
 }
