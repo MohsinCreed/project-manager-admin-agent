@@ -83,7 +83,12 @@ export function ResourceForm({
   const schema = useMemo(() => buildZodSchema(fields), [fields]);
   const defaults = useMemo(() => {
     const d: Record<string, string> = {};
-    for (const f of fields) d[f.name] = prefill(f, initial);
+    // Skip display fields: they are read-only and must not enter the form
+    // state, or they'd be sent back to the API on submit.
+    for (const f of fields) {
+      if (f.type === "display") continue;
+      d[f.name] = prefill(f, initial);
+    }
     return d;
   }, [fields, initial]);
 
@@ -146,7 +151,14 @@ export function ResourceForm({
                   ) : null}
                 </Label>
 
-                {f.type === "select" ? (
+                {f.type === "display" ? (
+                  <Input
+                    id={f.name}
+                    value={prefill(f, initial) || "—"}
+                    readOnly
+                    disabled
+                  />
+                ) : f.type === "select" ? (
                   <Controller
                     control={control}
                     name={f.name}

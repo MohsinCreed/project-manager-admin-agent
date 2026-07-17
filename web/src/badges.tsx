@@ -74,6 +74,10 @@ export function toneFor(kind: BadgeKind, value: string | null | undefined): Tone
   return MAPS[kind]?.[value] ?? "gray";
 }
 
+// Shared pill styling for all colored badges.
+const PILL =
+  "inline-flex w-fit shrink-0 items-center rounded-full px-2 py-0.5 text-xs font-medium whitespace-nowrap";
+
 export function FieldBadge({
   kind,
   value,
@@ -88,14 +92,31 @@ export function FieldBadge({
   }
   const tone = toneFor(kind, value);
   return (
-    <span
-      className={cn(
-        "inline-flex w-fit shrink-0 items-center rounded-full px-2 py-0.5 text-xs font-medium whitespace-nowrap",
-        TONE_CLASS[tone],
-        className,
-      )}
-    >
+    <span className={cn(PILL, TONE_CLASS[tone], className)}>
       {humanize(value)}
+    </span>
+  );
+}
+
+// Numeric confidence score (0.0–1.0) as a colored pill. Unlike FieldBadge, the
+// tone is chosen by range, not exact-value lookup: <0.5 red, <0.8 amber, else
+// green. A null/undefined score renders a neutral grey "unscored" pill.
+export function ConfidenceBadge({
+  value,
+  className,
+}: {
+  value: number | null | undefined;
+  className?: string;
+}) {
+  if (value === null || value === undefined) {
+    return (
+      <span className={cn(PILL, TONE_CLASS.gray, className)}>unscored</span>
+    );
+  }
+  const tone: Tone = value < 0.5 ? "red" : value < 0.8 ? "amber" : "green";
+  return (
+    <span className={cn(PILL, TONE_CLASS[tone], className)}>
+      {value.toFixed(2)}
     </span>
   );
 }

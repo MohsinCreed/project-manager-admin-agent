@@ -9,6 +9,7 @@ import {
   toOptions,
 } from "../../enums.ts";
 import { fmtDateTime, truncate } from "../../format.ts";
+import { ConfidenceBadge } from "../../badges.tsx";
 import type { ColumnSpec, FieldSpec } from "../../types.ts";
 
 const columns: ColumnSpec[] = [
@@ -44,6 +45,11 @@ const columns: ColumnSpec[] = [
     label: "Priority",
     badge: "priority",
     editable: { type: "select", options: toOptions(PRIORITY) },
+  },
+  {
+    key: "confidence",
+    label: "Confidence",
+    render: (r) => <ConfidenceBadge value={r.confidence} />,
   },
   {
     key: "matchedUseCase",
@@ -108,6 +114,7 @@ export function RequirementsTab({
     },
     { name: "status", label: "Status", type: "select", options: toOptions(STATUS), required: true },
     { name: "priority", label: "Priority", type: "select", options: toOptions(PRIORITY), required: true },
+    { name: "confidence", label: "Confidence", type: "display", hint: "Set automatically by AI extraction." },
     { name: "jiraKey", label: "Jira key", type: "text" },
     { name: "rawText", label: "Source text", type: "textarea", required: true, placeholder: "Exact excerpt from transcript where this was discussed" },
     { name: "interpretedText", label: "Interpreted text", type: "textarea", placeholder: "Plain-English summary of what the customer wants" },

@@ -106,6 +106,7 @@ model Item {
   jiraKey            String?
   matchedUseCase     String?
   matchedCapability  String?
+  confidence         Float?
   meta               Json?
   todos              Todo[]
   createdAt          DateTime       @default(now())

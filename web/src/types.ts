@@ -10,7 +10,8 @@ export type FieldType =
   | "datetime"
   | "json"
   | "list"
-  | "file";
+  | "file"
+  | "display";
 
 export interface Option {
   value: string;
@@ -80,6 +81,8 @@ export interface ColumnSpec {
 export function buildZodSchema(fields: FieldSpec[]) {
   const shape: Record<string, z.ZodTypeAny> = {};
   for (const f of fields) {
+    // Display fields are read-only and never registered/submitted.
+    if (f.type === "display") continue;
     let s = z.string();
     if (f.required) {
       s = s.trim().min(1, { message: `${f.label} is required` });

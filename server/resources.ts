@@ -61,6 +61,7 @@ export const resources: ResourceConfig[] = [
       "jiraKey",
       "matchedUseCase",
       "matchedCapability",
+      "confidence",
       "meta",
     ],
     updateFields: [
@@ -76,6 +77,7 @@ export const resources: ResourceConfig[] = [
       "jiraKey",
       "matchedUseCase",
       "matchedCapability",
+      "confidence",
       "meta",
     ],
     listFilters: ["customerId", "type", "classification"],
