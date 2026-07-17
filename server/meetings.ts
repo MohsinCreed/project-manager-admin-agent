@@ -19,7 +19,7 @@ import {
   formatSummary,
   type MatchRequirement,
 } from "./ai.ts";
-import { appendLog, type AiLogEntry } from "./ai-log.ts";
+import { appendLog, completedStepsForMeeting, type AiLogEntry } from "./ai-log.ts";
 
 // Formats the display string stored on Item.matchedUseCase, e.g. "UC1 - Pre-Checks".
 function formatUseCaseLabel(u: { useCaseNumber: string | null; name: string }): string {
@@ -53,6 +53,14 @@ async function loadMeetingAndTranscript(id: string) {
 }
 
 export function registerMeetings(app: FastifyInstance) {
+  // ── Processing status (per-meeting, from the AI log) ───────────────────────
+  // Returns the steps that have completed successfully for this meeting so the
+  // UI can show a persisted, transcript-specific "done" state.
+  app.get("/api/meetings/:id/processing-status", async (req) => {
+    const { id } = req.params as { id: string };
+    return { steps: completedStepsForMeeting(id) };
+  });
+
   // ── Summary ──────────────────────────────────────────────────────────────
   app.post("/api/meetings/:id/process/summary", async (req) => {
     const { id } = req.params as { id: string };

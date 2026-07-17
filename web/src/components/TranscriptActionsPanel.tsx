@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Loader2, FileText, ListChecks, Link2, Boxes, Building2 } from "lucide-react";
 import { toast } from "sonner";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { useResourceList } from "../hooks/useResource.ts";
@@ -39,8 +39,10 @@ export function TranscriptActionsPanel({
   const [matchCapBusy, setMatchCapBusy] = useState(false);
   const [bpBusy, setBpBusy] = useState(false);
   // Business processes are stored per-customer (cumulative), so there's no
-  // reliable per-meeting "done" signal — track it session-locally instead.
-  const [bpDone, setBpDone] = useState(false);
+  // item/doc signal tied to THIS transcript. Instead we read the AI processing
+  // log (persisted, per-meeting) — OR'd with a session flag for instant feedback
+  // right after a run, before the log query refetches.
+  const [bpRanThisSession, setBpRanThisSession] = useState(false);
   const qc = useQueryClient();
 
   // Shares the Requirements tab's cache key; filtered to this meeting client-side
@@ -50,10 +52,21 @@ export function TranscriptActionsPanel({
     (i) => i.meetingId === meetingId && i.meta?.source === "transcript",
   );
 
+  // Per-meeting completed steps from the AI log (drives the business-processes
+  // button's persisted, transcript-specific "done" state). Key is prefixed with
+  // "/meetings" so the existing ["/meetings"] invalidation refreshes it too.
+  const status = useQuery<{ steps: string[] }>({
+    queryKey: ["/meetings", "processing-status", meetingId],
+    queryFn: () =>
+      fetch(`/api/meetings/${meetingId}/processing-status`).then((r) => r.json()),
+    enabled: !!meetingId,
+  });
+
   const summaryDone = !!summary.trim();
   const reqDone = mine.length > 0;
   const matchUcDone = mine.some((i) => i.matchedUseCase != null);
   const matchCapDone = mine.some((i) => i.matchedCapability != null);
+  const bpDone = bpRanThisSession || !!status.data?.steps?.includes("business-processes");
 
   if (!meetingId || !transcriptPath) return null;
 
@@ -113,8 +126,10 @@ export function TranscriptActionsPanel({
 
   const handleBusinessProcesses = () =>
     runStep("business-processes", setBpBusy, () => {
-      setBpDone(true);
+      setBpRanThisSession(true);
       qc.invalidateQueries({ queryKey: ["/customers"] });
+      // Refresh the per-meeting processing-status query (["/meetings"] prefix).
+      qc.invalidateQueries({ queryKey: ["/meetings"] });
       toast.success("Business processes document updated");
     });
 

@@ -25,6 +25,28 @@ export function appendLog(entry: AiLogEntry): void {
   }
 }
 
+/** Steps that have at least one successful run for a meeting. Reads the whole
+ *  log file (not the capped viewer window) so the result is exact, and is used
+ *  to derive a persisted, transcript-specific "done" state in the UI. */
+export function completedStepsForMeeting(meetingId: string): AiLogEntry["step"][] {
+  try {
+    if (!existsSync(LOG_FILE)) return [];
+    const lines = readFileSync(LOG_FILE, "utf8").split("\n").filter(Boolean);
+    const done = new Set<AiLogEntry["step"]>();
+    for (const line of lines) {
+      try {
+        const e = JSON.parse(line) as AiLogEntry;
+        if (e.meetingId === meetingId && e.success) done.add(e.step);
+      } catch {
+        // Skip malformed lines.
+      }
+    }
+    return [...done];
+  } catch {
+    return [];
+  }
+}
+
 export function readRecentLogs(limit: number): AiLogEntry[] {
   try {
     if (!existsSync(LOG_FILE)) return [];
