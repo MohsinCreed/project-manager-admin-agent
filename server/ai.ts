@@ -36,6 +36,7 @@ const requirementSchema = z.object({
   description: z.string(),
   classification: z.enum(["standard", "config", "custom", "roadmap", "out_of_scope"]),
   priority: z.enum(["low", "medium", "high"]),
+  confidence: z.number().min(0).max(1),
 });
 const requirementsSchema = z.object({ requirements: z.array(requirementSchema) });
 export type RequirementsResult = z.infer<typeof requirementsSchema>;

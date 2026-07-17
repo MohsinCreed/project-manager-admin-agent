@@ -95,6 +95,7 @@ export function registerMeetings(app: FastifyInstance) {
               classification: r.classification,
               status: "open",
               priority: r.priority,
+              confidence: r.confidence,
               matchedUseCase: null,
               matchedCapability: null,
               meta: { source: "transcript" },
